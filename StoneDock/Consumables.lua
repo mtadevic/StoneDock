@@ -486,7 +486,7 @@ function SD:RefreshUtilityButtons(scan)
         if b.empty then b.empty:SetText("") end
         if not available then b.count:SetText("") end
         b.stoneDockUtilityBorder=true
-        self:SetSoftBarBorder(b,g.variant=="adept")
+        self:SkinNativeBarButton(b,self.utilityRoot:IsShown())
     end
     width=math.max(size,visible*(size+spacing)-spacing)
     self.utilityRoot:ClearAllPoints()
