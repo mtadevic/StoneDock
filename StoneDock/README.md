@@ -35,7 +35,8 @@ Use `/la` to open settings. Append one of these commands:
 | `enemies test` | Preview the enemy panel; drag its top edge outside combat |
 | `report` | Copy diagnostic and overlap information |
 | `export` | Copy native layout information |
-| `exportcharacter` | Copy current-character JSON |
+| `exportcharacter` | Copy a compact basic character snapshot |
+| `exportcharacter full` / `exportcharacter cancel` | Prepare a detailed export in batches, or cancel |
 | `record start`, `record stop`, `record export` | Record and export usage telemetry |
 | `snapshot NAME`, `loadsnapshot NAME` | Save or restore a recovery snapshot |
 | `profiles` | Open character/spec profiles and backups |
@@ -49,3 +50,11 @@ Usage recording is opt-in and bounded. It excludes chat, player names and typed 
 Character JSON covers the current character only. TSM prices and cached bank, auction and profession data depend on API availability. Missing values remain unavailable; open the relevant native windows to refresh snapshots. Economic observations retain supported vendor, trainer and disenchanting data.
 
 Forever is the primary verification client. Automated mocks cover logic, restoration and scaling. Appearance and secure interactions require in-game confirmation.
+
+## Character export size and responsiveness
+
+The default/basic export includes character, profession ranks, equipment and up to 100 distinct bag item IDs with complete counts for included IDs. If more item types exist, `omitted_item_types` reports the remainder. It skips TSM queries, cached bank/mail/auction inventories, recipe expansion and economic observations. These omissions are explicit in the JSON.
+
+`/la exportcharacter full` requests the detailed data in small batches. `/la exportcharacter cancel` stops an in-progress job; combat or Edit Mode cancels it automatically. Full TSM evaluations may still take time because a single third-party API call cannot be interrupted.
+
+JSON is compact and copied from a single-line field, avoiding the native editor's large wrapped-text selection workload. Payloads over 32 KiB are not opened in the in-game copy window. Use the basic export if the full payload exceeds this limit. JSON is never silently truncated.

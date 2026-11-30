@@ -3,12 +3,21 @@ local _, SD = ...
 local function public(v) return not issecretvalue or not issecretvalue(v) end
 local function num(v) if public(v) and type(v)=="number" and v==v and math.abs(v)<math.huge then return v end end
 local function str(v) if public(v) and type(v)=="string" then return v end end
+local function checkpoint()
+    local job=SD.characterExportJob
+    if not job or coroutine.running()~=job.thread then return end
+    job.total=job.total+1
+    if job.total>20000 then coroutine.yield("work_limit") end
+    job.work=job.work+1
+    if job.work>=32 or (debugprofilestop and debugprofilestop()-job.started>=2) then coroutine.yield() end
+end
 local function call(fn,...)
     if type(fn)~="function" then return end
     local previous=SD.actionContext
     if SD.exportingCharacter then SD.actionContext="Character export: "..(SD.characterExportStage or "data") end
     local ok,value=pcall(fn,...)
     SD.actionContext=previous
+    checkpoint()
     if ok and public(value) then return value end
 end
 local NULL={}
@@ -32,10 +41,11 @@ local function json(value,depth)
     if isArray then for i=1,#value do keys[#keys+1]=i end
     else for key in pairs(value) do keys[#keys+1]=key end table.sort(keys) end
     for _,key in ipairs(keys) do
-        entries[#entries+1]=string.rep("  ",depth+1)..(isArray and "" or quote(key)..": ")..json(value[key],depth+1)
+        entries[#entries+1]=(isArray and "" or quote(key)..":")..json(value[key],depth+1)
+        checkpoint()
     end
     if #entries==0 then return isArray and "[]" or "{}" end
-    return (isArray and "[" or "{").."\n"..table.concat(entries,",\n").."\n"..string.rep("  ",depth)..(isArray and "]" or "}")
+    return (isArray and "[" or "{")..table.concat(entries,",")..(isArray and "]" or "}")
 end
 local professionIDs={129,164,165,171,182,185,186,197,202,333,356,393,755,773,794}
 local function professions()
@@ -161,7 +171,7 @@ function SD:BuildCharacterInformation(basic)
     self.characterExportStage="character and professions"
     local notes=array()
     local clientVersion,clientBuild,_,clientInterface=GetBuildInfo()
-    local data={schema="stonedock.character_information",schema_version=3,addon_version=self.version,export_mode=basic and "basic" or "full",
+    local data={schema="stonedock.character_information",schema_version=4,addon_version=self.version,export_mode=basic and "basic" or "full",
         client={game=clientInterface==16001 and "World of Warcraft Forever" or "World of Warcraft",version=str(clientVersion),build=str(clientBuild),interface=num(clientInterface)},
         scope="current_character_only",exported_at_unix=num(call(time)),
         analysis_request="Suggest practical, legitimate ways to make gold at this character's level using its professions and resources. Separate immediate sales from farming and crafting. Explain requirements and uncertainty; do not assume current auction prices or access to other characters.",
@@ -199,6 +209,7 @@ function SD:BuildCharacterInformation(basic)
                 self.characterExportStage="TSM price "..source
                 local ok,result=pcall(TSM_API.GetCustomPriceValue,rate and (source.." * 1000") or source,key)
                 self.actionContext=previous
+                checkpoint()
                 value=ok and num(result)
                 if value then
                     if rate then value=value/1000 end
@@ -215,6 +226,7 @@ function SD:BuildCharacterInformation(basic)
     end
     local missing=0
     local function item(id,key)
+        checkpoint()
         local out={item_id=id,tsm_item_string=key or ("i:"..id)}
         local fn=C_Item and C_Item.GetItemInfo or GetItemInfo
         if fn then
@@ -229,6 +241,12 @@ function SD:BuildCharacterInformation(basic)
         end
         if not basic and not out.name and TSM_API then out.name=str(call(TSM_API.GetItemName,out.tsm_item_string)) end
         if not out.name then missing=missing+1 out.name_status="not_cached" end
+        if basic then
+            -- A small snapshot for safe in-client copy/select. No per-item price
+            -- status grids, conversion models, recipe expansion or TSM lookups.
+            return {item_id=id,name=out.name,name_status=out.name_status,quality=out.quality,
+                item_level=out.item_level,vendor_price_each_copper=out.vendor_price_each_copper}
+        end
         local price=prices(out.tsm_item_string)
         out.prices=price.values out.price_status=price.statuses
         out.destroy_valuation={value_copper=price.values.destroy,status=price.statuses.destroy,source="TSM configured destroy",
@@ -263,6 +281,11 @@ function SD:BuildCharacterInformation(basic)
         end
         for _,row in pairs(bagMap) do data.bags.items[#data.bags.items+1]=row end
         table.sort(data.bags.items,function(a,b)return a.item_id<b.item_id end)
+        if basic and #data.bags.items>100 then
+            data.bags.omitted_item_types=#data.bags.items-100
+            for i=#data.bags.items,101,-1 do data.bags.items[i]=nil end
+            notes[#notes+1]="Basic bag listing is limited to 100 distinct item IDs; omitted_item_types records the remainder. Counts for included IDs are complete."
+        end
     else notes[#notes+1]="Live bag APIs unavailable; bag contents omitted." end
     for slot=1,19 do
         local id=num(call(GetInventoryItemID,"player",slot))
@@ -383,20 +406,58 @@ function SD:BuildCharacterInformation(basic)
     notes[#notes+1]="TSM market/minimum-buyout values are cached estimates in copper, not guaranteed sale prices, sell rates or profit after fees. Missing prices are explicit null values with per-source statuses. Zero is preserved when actually returned."
     notes[#notes+1]="Bag items are aggregated by base item ID; enchantments and random variants are not differentiated. Recipe coverage is limited to observed personal profession windows; clear profession filters and open each profession before export. Recipe output ranges are not guaranteed yields. Bank binding and quest completion are not exported."
     notes[#notes+1]="Trainer service costs are character-discounted observations; unavailable services are not necessarily learnable now. Service names are not reliable spell-ID mappings. Vendor prices are per bundle; extended costs may be uncollected. Filters and limited vendor stock can limit coverage."
+    if basic then
+        notes[#notes+1]="Basic snapshot: TSM valuations, bank/mail/auction caches, recipes and economic observations are omitted. Use exportcharacter full only when needed."
+    end
     return data
 end
 function SD:ExportCharacterInformation(mode)
+    if mode=="cancel" then
+        self.characterExportJob=nil self.exportingCharacter=nil self.characterExportStage="cancelled"
+        SD.Print("Character export cancelled.") return
+    end
+    if self.characterExportJob then SD.Print("An export is already being prepared. Use /la exportcharacter cancel to stop it.") return end
     if self:IsBusy() then SD.Print("Export character information outside combat and Edit Mode.") return end
-    self.exportingCharacter=true self.characterExportStage="starting"
-    local ok,result=pcall(self.BuildCharacterInformation,self,mode=="basic")
-    self.exportingCharacter=nil
-    if not ok then self:ReportError("Character export: "..self.characterExportStage,result) return end
-    self.characterExportStage="serialize JSON"
-    local encoded,text=pcall(json,result,0)
-    if not encoded then self:ReportError("Character export JSON",text) return end
-    self.characterExportStage="copy dialog"
-    local shown,err=pcall(self.ShowCopyDialog,self,"Character information - JSON",text,true)
-    if not shown then self:ReportError("Character export copy dialog",err) return end
-    self.characterExportStage="finished ("..(mode=="basic" and "basic" or "full")..")"
-    self:RecordUsage("action","Export character information")
+    if mode and mode~="" and mode~="basic" and mode~="full" then
+        SD.Print("Usage: /la exportcharacter [basic|full|cancel]. Basic is the default.") return
+    end
+    local basic=mode~="full"
+    local job={work=0,total=0,started=0}
+    self.characterExportJob=job self.characterExportStage="queued"
+    job.thread=coroutine.create(function()
+        local result=self:BuildCharacterInformation(basic)
+        self.characterExportStage="serialize compact JSON"
+        local text=json(result,0)
+        -- Never place a giant payload in the native edit box. A valid smaller
+        -- export is safer than truncating JSON or freezing Ctrl+A selection.
+        if #text>32768 then
+            self.characterExportStage="copy limit exceeded ("..#text.." bytes)"
+            SD.Print("Export exceeds the safe 32 KiB copy limit. Use /la exportcharacter basic; the oversized JSON was not opened.")
+            return
+        end
+        self.characterExportStage="copy dialog"
+        self:ShowCopyDialog("Character information - JSON",text,true,true)
+        self.characterExportStage="finished ("..(basic and "basic" or "full")..")"
+        self:RecordUsage("action","Export character information")
+    end)
+    local function step()
+        if self.characterExportJob~=job then return end
+        if self:IsBusy() then
+            self.characterExportJob=nil self.characterExportStage="cancelled: combat or Edit Mode"
+            SD.Print("Character export cancelled for combat or Edit Mode. Restart it when ready.") return
+        end
+        job.work=0 job.started=debugprofilestop and debugprofilestop() or 0
+        self.exportingCharacter=true
+        local ok,err=coroutine.resume(job.thread)
+        self.exportingCharacter=nil
+        if not ok then
+            self.characterExportJob=nil self:ReportError("Character export: "..self.characterExportStage,err)
+        elseif err=="work_limit" then
+            self.characterExportJob=nil self.characterExportStage="work limit exceeded"
+            SD.Print("Detailed export reached its safety work limit. Use /la exportcharacter basic instead.")
+        elseif coroutine.status(job.thread)=="dead" then self.characterExportJob=nil
+        else C_Timer.After(.01,step) end
+    end
+    SD.Print(basic and "Preparing a compact basic character snapshot." or "Preparing full export in small batches. TSM lookups may take longer; /la exportcharacter cancel stops it.")
+    C_Timer.After(0,step)
 end

@@ -38,7 +38,7 @@ function SD:ConfirmRebuild()
     }
     StaticPopup_Show("STONEDOCK_REBUILD")
 end
-function SD:ShowCopyDialog(title, contents, manualFocus)
+function SD:ShowCopyDialog(title, contents, manualFocus, singleLine)
     if not self.copyDialog then
         local f = CreateFrame("Frame", "StoneDockCopyDialog", UIParent, "BackdropTemplate")
         self.copyDialog = f
@@ -67,6 +67,8 @@ function SD:ShowCopyDialog(title, contents, manualFocus)
         table.insert(UISpecialFrames, "StoneDockCopyDialog")
     end
     self.copyDialog.heading:SetText(title)
+    self.copyDialog.edit:SetMultiLine(not singleLine)
+    self.copyDialog.edit:SetHeight(singleLine and 28 or 700)
     self.copyDialog.edit:SetText(contents or "")
     self.copyDialog:Show()
     if not manualFocus then self.copyDialog.edit:SetFocus() end
