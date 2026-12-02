@@ -56,6 +56,7 @@ function SD:BuildReport()
         string.format("UI canvas: %.1f x %.1f; scale %.4f; design scale %.4f", UIParent:GetWidth(), UIParent:GetHeight(), UIParent:GetEffectiveScale(), g.scale),
         "Density: " .. tostring(self.db.density) .. "; panels enabled: " .. tostring(self.db.enabled),
         "Combat: " .. tostring(InCombatLockdown()),
+        "Loading transition: "..tostring(self.worldTransitioning==true).."; generation="..tostring(self.worldEpoch or 0).."; settled refreshes="..tostring(self.worldResumeCount or 0),
         "Current-session error: " .. tostring(self.lastError or "none"),
         "Previous recorded error: " .. tostring(StoneDockCharDB.lastError or "none"),
         "", "Item bar:",

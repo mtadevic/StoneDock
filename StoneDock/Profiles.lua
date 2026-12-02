@@ -42,6 +42,7 @@ function SD:InitializeProfiles()
     })
 end
 function SD:CaptureProfile()
+    if self.IsWorldTransitioning and self:IsWorldTransitioning() then return end
     if not self.profile or self.profileNeedsRestore or self.profileSwitching or not self:IsOurLayoutActive() then return end
     local layout=self:GetActiveLayout()
     local native={}
@@ -55,6 +56,8 @@ function SD:CaptureProfile()
     end
 end
 function SD:ApplyProfileNative()
+    if self:IsBusy() then return false end
+    if self.IsWorldTransitioning and self:IsWorldTransitioning() then return false end
     if not self.profile then return true end
     local store,key=self:GetVariantProfileStore()
     local native=store[key]

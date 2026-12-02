@@ -89,6 +89,7 @@ local function collectButtons(self)
 end
 
 function SD:CollectAdeptMapButtons()
+    if self.IsWorldTransitioning and self:IsWorldTransitioning() then return end
     if self.adeptMapCollecting then return end
     self.adeptMapCollecting=true
     local ok,err=xpcall(function() collectButtons(self) end,function(message)
@@ -101,6 +102,7 @@ function SD:CollectAdeptMapButtons()
 end
 
 local function refreshMinimap(self)
+    if self.IsWorldTransitioning and self:IsWorldTransitioning() then return end
     if not Minimap or InCombatLockdown() then return end
     local active=self.db and self.db.enabled and self.layoutName=="Adept" and self:IsOurLayoutActive()
     self.adeptMapActive=active

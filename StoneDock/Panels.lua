@@ -16,6 +16,7 @@ function SD:CreatePanels()
 end
 function SD:UpdateInfo() self:UpdateAdeptConsole() end
 function SD:RefreshPanels()
+    if self.IsWorldTransitioning and self:IsWorldTransitioning() then return false end
     if not self.canvas then return end
     local g=self:GetGeometry() self.geometry=g
     self.canvas:ClearAllPoints() self.canvas:SetPoint("BOTTOM",UIParent,"BOTTOM",0,0)

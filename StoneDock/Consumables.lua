@@ -439,6 +439,7 @@ function SD:UpdateUtilityCooldowns()
     end
 end
 function SD:RefreshUtilityButtons(scan)
+    if self.IsWorldTransitioning and self:IsWorldTransitioning() then self.itemsDirty=true return end
     if not self.db then return end
     if InCombatLockdown() then self.itemsDirty=true return end
     self:CreateUtilityButtons()

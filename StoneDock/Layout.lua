@@ -366,14 +366,13 @@ function SD:BuildLayout(base, geometry, dashboardOnly, previousGeometry)
 end
 
 function SD:SaveAndRefreshLayout(full, index)
+    if self.worldTransitioning or InCombatLockdown() or self.editing then return false end
     if self.layoutWriteBusy then error("Nested layout save suppressed") end
     self.layoutWriteBusy=true
     local ok,err=pcall(function()
         C_EditMode.SaveLayouts(full)
-        if full.activeLayout==index then
-            C_EditMode.SetActiveLayout(index==1 and 2 or 1)
-            C_EditMode.SetActiveLayout(index)
-        end
+        -- Blizzard applies the saved active layout through its native
+        -- EDIT_MODE_LAYOUTS_UPDATED handler. Never bounce through a preset.
     end)
     self.layoutWriteBusy=nil
     if not ok then error(err) end

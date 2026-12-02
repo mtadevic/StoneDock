@@ -43,6 +43,7 @@ end
 SD:On("PLAYER_REGEN_ENABLED",function()if SD.welcomePending then SD:PromptForLayout() end end)
 
 function SD:RefreshVariantControls()
+    if self.IsWorldTransitioning and self:IsWorldTransitioning() then return false end
 
     if InCombatLockdown() or self.variantControlsBusy then return end
 

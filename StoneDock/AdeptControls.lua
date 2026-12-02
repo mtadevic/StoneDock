@@ -135,6 +135,7 @@ local function createSkin(button,kind)
 end
 
 function SD:RefreshAdeptControlArt()
+    if self.IsWorldTransitioning and self:IsWorldTransitioning() then return false end
     if InCombatLockdown() then self.adeptControlArtAfterCombat=true return end
     enabled=self.db and self.db.enabled and self.layoutName=="Adept" and not self.editing and self:IsOurLayoutActive()
     if not self.adeptMicroUpdateHooked and hooksecurefunc and type(UpdateMicroButtons)=="function" then

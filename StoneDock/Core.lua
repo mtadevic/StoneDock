@@ -1,5 +1,5 @@
 local addonName, SD = ...
-SD.name, SD.version = addonName, "0.14.4"
+SD.name, SD.version = addonName, "0.14.5"
 SD.defaults = {
     enabled = true,
     density = 1,
@@ -110,6 +110,7 @@ function SD:Run(context, callback, ...)
     return ok, result, detail
 end
 function SD:IsBusy()
+    if self.worldTransitioning then return true, "Wait for the world to finish loading." end
     if InCombatLockdown() then
         return true, "Finish combat first, then try again."
     end
@@ -142,6 +143,7 @@ function SD:InitializeDB()
 end
 SD.events = CreateFrame("Frame")
 SD.events:SetScript("OnEvent", function(_, event, ...)
+    if SD.HandleWorldEvent then SD:HandleWorldEvent(event) end
     local list = SD.listeners[event]
     if list then
         for _, callback in ipairs(list) do SD:Run(event, callback, ...) end

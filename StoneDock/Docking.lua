@@ -47,6 +47,7 @@ end
 -- slider cannot shrink them far enough for a dashboard well. Resize the
 -- existing native containers and their native contents; never replace XP data.
 function SD:FitTrackingBars()
+    if self.IsWorldTransitioning and self:IsWorldTransitioning() then return false end
     if self.trackingFitBusy or InCombatLockdown() then return end
     local _,_,_,interface=GetBuildInfo()
     if interface~=16001 then return end
@@ -85,6 +86,7 @@ end
 
 -- Fit the rendered native controls after Blizzard applies its clamped sliders.
 function SD:FitNativeControlSizes()
+    if self.IsWorldTransitioning and self:IsWorldTransitioning() then return false end
     if InCombatLockdown() then self.nativeFitAfterCombat=true return end
     local enabled=self.db and self.db.enabled and not self.editing
         and not (EditModeManagerFrame and EditModeManagerFrame:IsShown()) and self:IsOurLayoutActive()
@@ -138,6 +140,7 @@ function SD:FitNativeControlSizes()
 end
 
 function SD:PrecisionAlign(bagsOnly)
+    if self.IsWorldTransitioning and self:IsWorldTransitioning() then return false end
     if InCombatLockdown() or self.editing or not self:IsOurLayoutActive() then return end
     if EditModeManagerFrame and EditModeManagerFrame:IsShown() then return end
     self:FitNativeControlSizes()
@@ -217,15 +220,18 @@ function SD:PrecisionAlign(bagsOnly)
 end
 
 function SD:SchedulePrecisionAlignment(bagsOnly)
+    if self.IsWorldTransitioning and self:IsWorldTransitioning() then return false end
     if self.precisionBusy then return end
     if self.precisionPending then
         if not bagsOnly then self.precisionBagsOnly = false end
         return
     end
     self.precisionPending, self.precisionBagsOnly = true, bagsOnly == true
+    local epoch=self.worldEpoch
     C_Timer.After(0.35, function()
         local onlyBags = SD.precisionBagsOnly
         SD.precisionPending = nil
+        if SD.worldEpoch~=epoch or (SD.IsWorldTransitioning and SD:IsWorldTransitioning()) then return end
         if InCombatLockdown() then
             SD.precisionAfterCombat = SD.precisionAfterCombat ~= false and onlyBags
             return
@@ -237,6 +243,7 @@ function SD:SchedulePrecisionAlignment(bagsOnly)
 end
 
 function SD:DockBags()
+    if self.IsWorldTransitioning and self:IsWorldTransitioning() then return false end
     if self.reflowingBags or InCombatLockdown() or self.editing then return end
     if not self.db.enabled or not self.db.arrangeUtility or not self:IsOurLayoutActive() then return end
     local manager = ContainerFrameSettingsManager
@@ -274,6 +281,7 @@ function SD:DockBags()
 end
 
 function SD:RefreshDocking()
+    if self.IsWorldTransitioning and self:IsWorldTransitioning() then return false end
     if InCombatLockdown() then return end
     self:RefreshVariantControls()
     self:RefreshAdeptControlArt()
@@ -339,6 +347,7 @@ end)
 -- Blizzard persists the native layout. Check visible controls after login so
 -- delayed native sizing does not leave them offset; never rebuild the layout.
 function SD:CheckLoginAlignment()
+    if self.IsWorldTransitioning and self:IsWorldTransitioning() then return false end
     if self.layoutWriteBusy or self.loginAlignmentBusy or not self.loginAlignmentPending or not self.db then return false end
     if InCombatLockdown() or self.editing then return false end
     if UIParent:GetWidth()<=0 or UIParent:GetHeight()<=0 then return false end

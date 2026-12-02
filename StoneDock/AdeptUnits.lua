@@ -61,6 +61,7 @@ local function restorePoints(frame,points)
     for _,point in ipairs(points) do frame:SetPoint(unpack(point)) end
 end
 local function seatCast(cast,card)
+    if SD.IsWorldTransitioning and SD:IsWorldTransitioning() then return end
     if not active or not card or cast.stoneDockSeating then return end
     if InCombatLockdown() and cast.IsProtected and cast:IsProtected() then SD.adeptUnitRefreshAfterCombat=true return end
     cast.stoneDockSeating=true
@@ -296,6 +297,7 @@ function SD:UpdateAdeptUnitCards(event,changed)
 end
 
 function SD:RefreshAdeptUnitFrames(enabled)
+    if self.IsWorldTransitioning and self:IsWorldTransitioning() then return false end
     if InCombatLockdown() then return end
     active=enabled and not self.editing
     if not active then

@@ -59,6 +59,7 @@ function SD:RefreshGroupIndicators(active)
 end
 
 function SD:RefreshUnitTrim()
+    if self.IsWorldTransitioning and self:IsWorldTransitioning() then return false end
     if not self.db or InCombatLockdown() then return end
     local active=self.db.enabled and self:IsOurLayoutActive()
     self:RefreshGroupClassColors(active)
@@ -238,6 +239,7 @@ local function seat(frame,pos,g,keepNativeCells)
 end
 
 function SD:SplitNativeRaid()
+    if self.IsWorldTransitioning and self:IsWorldTransitioning() then return false end
     if not self.db or InCombatLockdown() then return end
     local active=self.db.enabled and self.db.arrangeGroups and self:IsOurLayoutActive()
     if self.editing or (EditModeManagerFrame and EditModeManagerFrame:IsShown()) then return end

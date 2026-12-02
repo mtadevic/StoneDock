@@ -58,3 +58,7 @@ The default/basic export includes character, profession ranks, equipment and up 
 `/la exportcharacter full` requests the detailed data in small batches. `/la exportcharacter cancel` stops an in-progress job; combat or Edit Mode cancels it automatically. Full TSM evaluations may still take time because a single third-party API call cannot be interrupted.
 
 JSON is compact and copied from a single-line field, avoiding the native editor's large wrapped-text selection workload. Payloads over 32 KiB are not opened in the in-game copy window. Use the basic export if the full payload exceeds this limit. JSON is never silently truncated.
+
+## Loading-screen transitions
+
+Native layout, docking, minimap and item-bar placement work pauses while loading and resumes once after the world has settled. Older queued alignment work is discarded across transitions. Saving managed placement no longer switches through another Edit Mode preset; Blizzard's native saved-layout event applies the changes in place. Actual hearth and ship transitions require client-side verification.

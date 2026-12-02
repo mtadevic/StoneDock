@@ -77,6 +77,7 @@ function SD:FitItemCooldown(button)
 
 end
 function SD:RefreshSoftBarBorders()
+    if self.IsWorldTransitioning and self:IsWorldTransitioning() then return false end
     if InCombatLockdown() then self.softBarArtAfterCombat=true return end
     self.softBarArtAfterCombat=nil
     local show=self.db and self.db.enabled and self.layoutName=="Adept" and self:IsOurLayoutActive() and not self.editing
