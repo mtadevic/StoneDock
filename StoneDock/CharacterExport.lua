@@ -159,14 +159,6 @@ end
 for _,event in ipairs({"BANKFRAME_OPENED","BANKFRAME_CLOSED","MAIL_SHOW","MAIL_INBOX_UPDATE","AUCTION_HOUSE_SHOW"}) do
     SD:On(event,function()observeSnapshot(event)end)
 end
-local recipeQueued
-for _,event in ipairs({"TRADE_SKILL_SHOW","TRADE_SKILL_LIST_UPDATE"}) do
-    SD:On(event,function()
-        if recipeQueued or InCombatLockdown() then return end
-        recipeQueued=true
-        C_Timer.After(.2,function()recipeQueued=nil SD:Run("Capture character recipes",function()SD:CaptureCharacterRecipes()end)end)
-    end)
-end
 function SD:BuildCharacterInformation(basic)
     self.characterExportStage="character and professions"
     local notes=array()

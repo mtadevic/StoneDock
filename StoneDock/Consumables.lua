@@ -421,7 +421,7 @@ function SD:CreateUtilityButtons()
     if self.CreateHearthButton then self:CreateHearthButton() end
 end
 
-function SD:UpdateUtilityCooldowns()
+function SD:UpdateUtilityCooldowns(updateCounts)
     if not self.utilityRoot or not self.utilityRoot:IsShown() or (self.utilityRoot.IsVisible and not self.utilityRoot:IsVisible()) then return end
     for _,b in ipairs(self.utilityButtons or {}) do
         if b:IsShown() and b.inventorySlot and GetInventoryItemCooldown then
@@ -431,7 +431,7 @@ function SD:UpdateUtilityCooldowns()
             local start,duration=C_Item.GetItemCooldown(b.itemID)
             if safe(start) and safe(duration) and start and duration then b.cooldown:SetCooldown(start,duration) end
         end
-        if b:IsShown() and not b.hearth and not b.inventorySlot and b.itemID and C_Item and C_Item.GetItemCount then
+        if updateCounts and b:IsShown() and not b.hearth and not b.inventorySlot and b.itemID and C_Item and C_Item.GetItemCount then
             local count=C_Item.GetItemCount(b.itemID,false)
             b.count:SetText(safe(count) and count or "")
         end
@@ -499,10 +499,8 @@ function SD:RefreshUtilityButtons(scan)
     end
     self.utilityRoot:SetSize(width,size)
     self:RefreshUtilityMover()
-    local shown=self.utilityRoot:IsShown() and availableCount>0
-    if not shown and self.utilityTicker then self.utilityTicker:Cancel()self.utilityTicker=nil end
-    if shown and not self.utilityTicker then self.utilityTicker=C_Timer.NewTicker(.5,function()SD:UpdateUtilityCooldowns()end)end
-    self:UpdateUtilityCooldowns()
+    self.utilityHasItems=availableCount>0
+    self:UpdateUtilityCooldowns(true)
 end
 
 function SD:RefreshUtilityMover()
@@ -571,6 +569,17 @@ SD:On("BAG_UPDATE_DELAYED",function() SD:QueueConsumables() end)
 SD:On("PLAYER_EQUIPMENT_CHANGED",function() SD:QueueConsumables() end)
 SD:On("PLAYER_LEVEL_UP",function() SD:QueueConsumables() end)
 SD:On("PLAYER_SPECIALIZATION_CHANGED",function() SD:QueueConsumables() end)
-SD:On("PLAYER_ENTERING_WORLD",function() SD:QueueConsumables() end)
 SD:On("PLAYER_REGEN_ENABLED",function() if SD.itemsDirty then SD:RefreshUtilityButtons(true) end end)
 
+
+local cooldownPending
+local function queueCooldowns()
+    if cooldownPending or not SD.utilityHasItems or not SD.utilityRoot or not SD.utilityRoot:IsShown() or SD:IsWorldTransitioning() then return end
+    cooldownPending=true
+    C_Timer.After(0,function()
+        cooldownPending=nil
+        if not SD:IsWorldTransitioning() then SD:UpdateUtilityCooldowns() end
+    end)
+end
+SD:On("BAG_UPDATE_COOLDOWN",queueCooldowns)
+SD:On("SPELL_UPDATE_COOLDOWN",queueCooldowns)

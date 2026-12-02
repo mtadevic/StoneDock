@@ -37,56 +37,12 @@ function SD:SetModule(key,enabled)
     if (key=="gatheringEnabled" or key=="enabled") and not enabled then self:StopGathering() end
     if key=="gatheringEnabled" and enabled then self:UpdatePoleFishing() end
     self:RefreshPanels()
-    if not self:IsModuleEnabled("positioning")then self:ClearPositionHandles()end
     if key=="arrangeGroups"or key=="splitRaid"then
         if CompactRaidFrameContainer and CompactRaidFrameContainer.TryUpdate then CompactRaidFrameContainer:TryUpdate()end
         if CompactPartyFrame and CompactPartyFrame.UpdateLayout then CompactPartyFrame:UpdateLayout()end
         self:QueueRaidSplit()
     end
     return true
-end
-function SD:BuildMasterPanel()
-    local CreateFrame,H=self:WindowBuilder("masterPanel")
-    local f=CreateFrame("Frame",nil,UIParent)self.masterPanel=f f:SetSize(690,720)
-    H.text(f,"Enable features",22,22,-20,640)
-    H.text(f,"Choose which Lazai Adept features to use. Open a category on the left to configure it. Changes apply outside combat.",12,22,-62,640)
-    f.checks={}
-    local groups = {
-        {"Dashboard", {"enabled", "showInfo", "showUtility", "arrangeUtility", "positioning"}},
-        {"Combat & group frames", {"showHUD", "fadeUI", "fadeHUD", "stoneUnits", "arrangeGroups", "splitRaid", "dockPet", "attachPlayerAuras"}},
-        {"Gameplay tools & profiles", {"gatheringEnabled", "session", "readiness", "waypoints", "quests", "profiles"}},
-    }
-    local definitions = {}
-    for _, entry in ipairs(self.moduleDefinitions) do definitions[entry.key] = entry end
-    local top = -110
-    for _, group in ipairs(groups) do
-        local heading = H.text(f, group[1], 14, 22, top, 640)
-        heading:SetTextColor(1, .82, .45)
-        top = top - 27
-        for i, key in ipairs(group[2]) do
-            local entry = definitions[key]
-            local x = 22 + ((i-1)%2)*330
-            local y = top - math.floor((i-1)/2)*33
-            local b=CreateFrame("CheckButton",nil,f,"UICheckButtonTemplate")b:SetSize(25,25)b:SetPoint("TOPLEFT",x,y)
-            H.text(b,entry.label,12,29,-5,282)
-            local value=entry.flag and self:IsModuleEnabled(entry.key)or self.db[entry.key]
-            if entry.flag then value=self:IsModuleEnabled(entry.key)end
-            b:SetChecked(not not value)
-            b:SetScript("OnClick",function(button)
-                SD:Run("Set module",function()if not SD:SetModule(entry.key,button:GetChecked()==true)then
-                    local actual=entry.flag and SD:IsModuleEnabled(entry.key)or SD.db[entry.key]
-                    if entry.flag then actual=SD:IsModuleEnabled(entry.key)end
-                    button:SetChecked(not not actual)
-                end end)
-            end)
-            b:SetScript("OnEnter",function()GameTooltip:SetOwner(b,"ANCHOR_RIGHT")GameTooltip:SetText(entry.label)GameTooltip:AddLine(entry.description,.75,.8,.85,true)GameTooltip:Show()end)
-            b:SetScript("OnLeave",function()GameTooltip:Hide()end)
-            f.checks[entry.key]=b
-        end
-        top = top - math.ceil(#group[2]/2)*33 - 13
-    end
-    H.text(f,"Snapshots preserve module choices. Appearance/docking defaults are shared; HUD, groups and pet preferences follow the current character/spec.",11,22,-675,640)
-    return f
 end
 function SD:RestoreOriginalAuras()
     local backup=StoneDockCharDB.preFeatureLayout

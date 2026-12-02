@@ -232,12 +232,31 @@ local function create(frame,unit,compact)
     return card
 end
 
+local function updateHealth(card,unit)
+    local health=UnitHealth(unit)
+    card.health:SetMinMaxValues(0,UnitHealthMax(unit)) card.health:SetValue(health) card.number:SetText(health)
+end
+local function updatePower(card,unit)
+    card.power:SetMinMaxValues(0,UnitPowerMax(unit))
+    card.power:SetValue(UnitPower(unit))
+    if UnitPowerType then
+        local kind,token=UnitPowerType(unit)
+        if not issecretvalue or not (issecretvalue(kind) or issecretvalue(token)) then
+            local color=PowerBarColor and (PowerBarColor[token] or PowerBarColor[kind])
+            if color then card.power:SetStatusBarColor(color.r,color.g,color.b,1) end
+        end
+    end
+end
+
 function SD:UpdateAdeptUnitCards(event,changed)
     if not active then return end
     if issecretvalue and issecretvalue(changed) then return end
     for _,card in pairs(cards) do
         local unit=card.unit
         if not changed or changed==unit or event=="UNIT_TARGET" or event=="UNIT_FACTION" or event=="PLAYER_FLAGS_CHANGED" or (event=="UNIT_LEVEL" and changed=="player") or (unit=="pet" and event=="UNIT_PET" and changed=="player") then
+            if event=="UNIT_HEALTH" or event=="UNIT_MAXHEALTH" then updateHealth(card,unit)
+            elseif event=="UNIT_POWER_UPDATE" or event=="UNIT_MAXPOWER" or event=="UNIT_DISPLAYPOWER" then updatePower(card,unit)
+            else
             updateLevel(card)
             local classification=UnitClassification and UnitClassification(unit)
             local readableClass=not issecretvalue or not issecretvalue(classification)
@@ -274,23 +293,12 @@ function SD:UpdateAdeptUnitCards(event,changed)
                     card.happiness:SetTextColor(unpack(colors[happiness]))
                 end
             end
-            -- Native UI renderers accept opaque values directly.
-            card.health:SetMinMaxValues(0,UnitHealthMax(unit))
-            card.health:SetValue(UnitHealth(unit))
-            card.number:SetText(UnitHealth(unit))
-            card.power:SetMinMaxValues(0,UnitPowerMax(unit))
-            card.power:SetValue(UnitPower(unit))
-            if UnitPowerType then
-                local kind,token=UnitPowerType(unit)
-                if not issecretvalue or not (issecretvalue(kind) or issecretvalue(token)) then
-                    local color=PowerBarColor and (PowerBarColor[token] or PowerBarColor[kind])
-                    if color then card.power:SetStatusBarColor(color.r,color.g,color.b,1) end
-                end
-            end
+            updateHealth(card,unit) updatePower(card,unit)
             if not event or event=="PLAYER_TARGET_CHANGED" or event=="PLAYER_FOCUS_CHANGED"
                 or event=="UNIT_TARGET" or event=="UNIT_PORTRAIT_UPDATE" or event=="UNIT_NAME_UPDATE" then
                 card.name:SetText(UnitName(unit))
                 if SetPortraitTexture then SetPortraitTexture(card.portrait,unit) end
+            end
             end
         end
     end
@@ -333,7 +341,7 @@ function SD:RefreshAdeptUnitFrames(enabled)
                 card.originalPoints=nil
             end
         end
-        if self.adeptUnitEvents then self.adeptUnitEvents:UnregisterAllEvents() end
+        if self.adeptUnitEvents then self.adeptUnitEvents:UnregisterAllEvents() self.adeptUnitEvents.active=nil end
         return
     end
     local entries={
@@ -394,50 +402,6 @@ function SD:RefreshAdeptUnitFrames(enabled)
                 frame:HookScript("OnShow",function() SD:QueueAdeptUnitFrameRefresh() end)
                 cards[frame].showHooked=true
             end
-            if unit=="player" and not self.db.attachPlayerAuras then
-                for _,aura in pairs({BuffFrame,DebuffFrame}) do
-                    if aura then
-                        if auraPoints[aura] then restorePoints(aura,auraPoints[aura]) auraPoints[aura]=nil end
-                        auraLayer(aura,nil,true)
-                    end
-                end
-            end
-            if unit=="player" and self.db.attachPlayerAuras then
-                for i,aura in pairs({BuffFrame,DebuffFrame}) do
-                    if aura then
-                        if not auraPoints[aura] then
-                            auraPoints[aura]={}
-                            for j=1,aura:GetNumPoints() do auraPoints[aura][j]={aura:GetPoint(j)} end
-                        end
-                        aura:ClearAllPoints()
-                        aura:SetPoint(i==1 and "BOTTOMLEFT" or "BOTTOMRIGHT",cards[frame],"TOPLEFT",i==1 and 0 or -8,3)
-                        self:FitAdeptPlayerAuraLane(aura,cards[frame],i==2)
-                        auraLayer(aura,cards[frame])
-                    end
-                end
-            end
-            if unit=="target" or unit=="focus" then
-                local prefix=frame:GetName()
-                local buffRows=0
-                for i=1,32 do
-                    local button=prefix and _G[prefix.."Buff"..i]
-                    if button and button:IsShown() then buffRows=math.max(buffRows,math.ceil(i/10)) end
-                end
-                for _,kind in ipairs({"Buff","Debuff"}) do
-                    for i=1,32 do
-                        local button=prefix and _G[prefix..kind..i]
-                        if button then
-                            if not auraPoints[button] then
-                                auraPoints[button]={}
-                                for j=1,button:GetNumPoints() do auraPoints[button][j]={button:GetPoint(j)} end
-                            end
-                            auraLayer(button,cards[frame])
-                            button:ClearAllPoints()
-                            button:SetPoint("BOTTOMLEFT",cards[frame],"TOPLEFT",((i-1)%10)*21,3+math.floor((i-1)/10)*23+(kind=="Debuff" and buffRows*23 or 0))
-                        end
-                    end
-                end
-            end
             if unit=="target" or unit=="focus" then
                 local name=frame:GetName()
                 local cast=frame.spellbar or frame.SpellBar or frame.CastBar or (name and _G[name.."SpellBar"])
@@ -455,27 +419,87 @@ function SD:RefreshAdeptUnitFrames(enabled)
             else SD:UpdateAdeptUnitCards(event,unit) end
         end)
     end
+    if not self.adeptUnitEvents.active then
     self.adeptUnitEvents:UnregisterAllEvents()
     for _,event in ipairs({"UNIT_HEALTH","UNIT_MAXHEALTH","UNIT_POWER_UPDATE","UNIT_MAXPOWER",
-        "UNIT_NAME_UPDATE","UNIT_PORTRAIT_UPDATE","UNIT_TARGET","PLAYER_TARGET_CHANGED","PLAYER_FOCUS_CHANGED",
+        "UNIT_DISPLAYPOWER","UNIT_NAME_UPDATE","UNIT_PORTRAIT_UPDATE","UNIT_TARGET","PLAYER_TARGET_CHANGED","PLAYER_FOCUS_CHANGED",
         "UNIT_FACTION","PLAYER_FLAGS_CHANGED","PLAYER_ENTERING_WORLD","UNIT_PET","UNIT_CLASSIFICATION_CHANGED","UNIT_LEVEL","PLAYER_LEVEL_UP"}) do
         self.adeptUnitEvents:RegisterEvent(event)
     end
     if (C_PetInfo and C_PetInfo.GetPetHappiness) or GetPetHappiness then self.adeptUnitEvents:RegisterEvent("UNIT_HAPPINESS") end
+        self.adeptUnitEvents.active=true
+    end
     self:UpdateAdeptUnitCards()
+    self:RefreshAdeptAuraLanes()
+end
+
+function SD:RefreshAdeptAuraLanes()
+    if not active or InCombatLockdown() or (self.IsWorldTransitioning and self:IsWorldTransitioning()) then return end
+    for frame,card in pairs(cards) do
+        local unit=card.unit
+        if unit=="player" and not self.db.attachPlayerAuras then
+            for _,aura in pairs({BuffFrame,DebuffFrame}) do
+                if aura then
+                    if auraPoints[aura] then restorePoints(aura,auraPoints[aura]) auraPoints[aura]=nil end
+                    auraLayer(aura,nil,true)
+                end
+            end
+        end
+        if unit=="player" and self.db.attachPlayerAuras then
+            for i,aura in pairs({BuffFrame,DebuffFrame}) do
+                if aura then
+                    if not auraPoints[aura] then
+                        auraPoints[aura]={}
+                        for j=1,aura:GetNumPoints() do auraPoints[aura][j]={aura:GetPoint(j)} end
+                    end
+                    aura:ClearAllPoints()
+                    aura:SetPoint(i==1 and "BOTTOMLEFT" or "BOTTOMRIGHT",cards[frame],"TOPLEFT",i==1 and 0 or -8,3)
+                    self:FitAdeptPlayerAuraLane(aura,cards[frame],i==2)
+                    auraLayer(aura,cards[frame])
+                end
+            end
+        end
+        if unit=="target" or unit=="focus" then
+            local prefix=frame:GetName()
+            local buffRows=0
+            for i=1,32 do
+                local button=prefix and _G[prefix.."Buff"..i]
+                if button and button:IsShown() then buffRows=math.max(buffRows,math.ceil(i/10)) end
+            end
+            for _,kind in ipairs({"Buff","Debuff"}) do
+                for i=1,32 do
+                    local button=prefix and _G[prefix..kind..i]
+                    if button then
+                        if not auraPoints[button] then
+                            auraPoints[button]={}
+                            for j=1,button:GetNumPoints() do auraPoints[button][j]={button:GetPoint(j)} end
+                        end
+                        auraLayer(button,cards[frame])
+                        button:ClearAllPoints()
+                        button:SetPoint("BOTTOMLEFT",cards[frame],"TOPLEFT",((i-1)%10)*21,3+math.floor((i-1)/10)*23+(kind=="Debuff" and buffRows*23 or 0))
+                    end
+                end
+            end
+        end
+    end
     self:RefreshAdeptAuraClearance()
 end
 
-function SD:QueueAdeptUnitFrameRefresh()
+function SD:QueueAdeptUnitFrameRefresh(auraOnly)
     if not self.db or not self.db.enabled or self.layoutName~="Adept" then return end
     if InCombatLockdown() then self.adeptUnitRefreshAfterCombat=true return end
-    if self.adeptUnitRefreshQueued then return end
+    if self.adeptUnitRefreshQueued then
+        if not auraOnly then self.adeptAuraOnly=nil end
+        return
+    end
+    self.adeptAuraOnly=auraOnly
     self.adeptUnitRefreshQueued=true
     C_Timer.After(0,function()
         SD.adeptUnitRefreshQueued=nil
         if InCombatLockdown() then SD.adeptUnitRefreshAfterCombat=true return end
         local enabled=SD.db and SD.db.enabled and SD.layoutName=="Adept" and SD:IsOurLayoutActive()
-        SD:RefreshAdeptUnitFrames(enabled)
+        local auraOnly=SD.adeptAuraOnly SD.adeptAuraOnly=nil
+        if auraOnly and enabled then SD:RefreshAdeptAuraLanes() else SD:RefreshAdeptUnitFrames(enabled) end
     end)
 end
 
@@ -497,7 +521,7 @@ end)
 SD:On("PLAYER_UPDATE_RESTING",function() SD:QueueAdeptUnitFrameRefresh() end)
 
 SD:On("UNIT_AURA",function(unit)
-    if (not issecretvalue or not issecretvalue(unit)) and (unit=="player" or unit=="target" or unit=="focus") then SD:QueueAdeptUnitFrameRefresh() end
+    if (not issecretvalue or not issecretvalue(unit)) and (unit=="player" or unit=="target" or unit=="focus") then SD:QueueAdeptUnitFrameRefresh(true) end
 end)
 
 SD:On("UNIT_PET",function(unit) if unit=="player" then SD:QueueAdeptUnitFrameRefresh() end end)

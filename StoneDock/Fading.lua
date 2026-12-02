@@ -100,7 +100,7 @@ function SD:RefreshFading(immediate)
 end
 
 function SD:SyncFadeTicker()
-    local needed=self.db and self.db.enabled and self.fadeLayoutActive~=false and not self.editing and (self.db.fadeUI or self.db.fadeHUD) and not InCombatLockdown()
+    local needed=self.db and self.db.enabled and self.fadeLayoutActive~=false and not self.editing and self.db.fadeUI and not InCombatLockdown()
     if not needed and self.fadeTicker then self.fadeTicker:Cancel()self.fadeTicker=nil end
     if needed and not self.fadeTicker then
         self.fadeTicker=C_Timer.NewTicker(.15,function()SD:Run("Visibility fade",function()SD:RefreshFading()end)end)

@@ -212,7 +212,6 @@ function SD:RefreshAdeptControlArt()
 end
 
 SD:On("PLAYER_REGEN_ENABLED",function() if SD.adeptControlArtAfterCombat then SD:RefreshAdeptControlArt() end end)
-SD:On("PLAYER_ENTERING_WORLD",queue)
 SD:On("PLAYER_LEVEL_CHANGED",queue)
 SD:On("PLAYER_EQUIPMENT_CHANGED",queue)
 

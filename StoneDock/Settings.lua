@@ -1,6 +1,5 @@
 local _, SD = ...
 local builders={
-    items=SD.ShowItemPicker,
     profiles=SD.ShowProfiles,
 
 }
@@ -76,7 +75,7 @@ function SD:CreateSettingsWindow()
         if SD.settingsPage then SD.settingsPage:Hide() end
         for _,spec in ipairs(tabs)do local page=SD[spec[3]]if page then page:Hide()end end
         if SD.disabledModulePage then SD.disabledModulePage:Hide()end
-        SD:ClearPositionHandles()SD:RefreshFading()
+        SD:RefreshFading()
     end)
     table.insert(UISpecialFrames,"StoneDockSettings")
     f:Hide()
@@ -118,7 +117,6 @@ function SD:OpenSettingsTab(key,arg,label)
             H.text(page,"Enable this feature in Enable features to configure and use it.",13,22,-70,640)
             H.button(page,"Open Enable features",22,-120,350,function()SD:OpenSettingsTab("master")end)
         elseif schema then page=self:BuildPreferencePage(key,schema)
-        elseif key=="master"then page=self:BuildMasterPanel()
         elseif key=="gathering"then page=self:BuildGatheringPanel()
 
         elseif key=="session"then page=self:BuildSessionPanel()

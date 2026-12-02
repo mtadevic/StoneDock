@@ -76,6 +76,7 @@ function SD:ShowUtilityFlyout(owner,key)
         f:HookScript('OnHide',function(frame)
             if frame.usageVisible then SD:RecordUsage('flyout_close',tostring(frame.usageCategory)) end
             frame.usageVisible=false
+            if SD.RefreshFading then SD:RefreshFading() end
         end)
         f.usageVisibilityHooked=true
     end
@@ -130,6 +131,7 @@ function SD:ShowUtilityFlyout(owner,key)
         H.text(child,'No available items.',12,8,-10,164)
     end
     f:Show()
+    if self.RefreshFading then self:RefreshFading() end
     f.usageVisible=true
     self:RecordUsage('flyout_open',tostring(key))
 end
@@ -137,63 +139,6 @@ function SD:ShowHearthMenu()
     self:CreateUtilityButtons()
     self:ShowUtilityFlyout(self.hearthButton,'hearth')
     self.hearthMenu=self.itemFlyout
-end
-function SD:ShowItemPicker(key,label)
-    if InCombatLockdown() then SD.Print('Change item settings after combat.') return end
-    key=key or 'bufffood'
-    self:ScanConsumables() self:ScanHearthstones()
-    if self.itemPicker then self.itemPicker:Hide() end
-    local CreateFrame,H=self:WindowBuilder('itemPicker')
-    local f=CreateFrame('Frame',nil,UIParent,'BackdropTemplate') self.itemPicker=f
-    f:SetSize(650,600) f:SetPoint('CENTER') f:SetFrameStrata('DIALOG')
-    f:SetBackdrop({bgFile='Interface\\AddOns\\StoneDock\\Media\\AdeptSurface.tga',edgeFile='Interface\\Tooltips\\UI-Tooltip-Border',tile=true,tileSize=256,edgeSize=14})
-    H.text(f,'ITEM SETTINGS - '..(label or key),18,20,-18,610)
-    H.text(f,'Default pins the row button. Include adds an item; Exclude removes it. Auto restores category detection. Changes apply to this spec only.',11,20,-48,610)
-    local tabs={}
-    for _,category in ipairs(self.itemCategories) do tabs[#tabs+1]=category end
-    tabs[#tabs+1]={key='hearth',label='Hearthstones'}
-    tabs[#tabs+1]={key='trinkets',label='Trinkets'}
-    for i,category in ipairs(tabs) do
-        H.button(f,category.label,20+((i-1)%3)*205,-85-math.floor((i-1)/3)*32,200,function() SD:ShowItemPicker(category.key,category.label) end)
-    end
-    H.button(f,'Automatic default',20,-220,610,function()
-        if InCombatLockdown() then return end
-        if key=='hearth' then SD.db.preferredHearth=nil else
-            local spec=SD.itemSpec or SD:GetConsumableSpec()
-            SD.db.itemOverrides[spec]=SD.db.itemOverrides[spec] or {} SD.db.itemOverrides[spec][key]=nil
-        end
-        SD:RefreshUtilityButtons(true)
-    end)
-    local scroll=CreateFrame('ScrollFrame',nil,f,'UIPanelScrollFrameTemplate') scroll:SetPoint('TOPLEFT',20,-260) scroll:SetSize(610,280)
-    local child=CreateFrame('Frame',nil,scroll) scroll:SetScrollChild(child)
-    local items=key=='hearth' and (self.hearthstones or {}) or (self.allConsumables or {})
-    if key=='trinkets' then
-        items={}
-        for slot=13,14 do local id=GetInventoryItemID and GetInventoryItemID('player',slot) if id then items[#items+1]={id=id,name=C_Item.GetItemInfo(id) or ('Trinket '..slot)} end end
-    end
-    child:SetSize(580,math.max(310,#items*58))
-    f.rows={}
-    for i,item in ipairs(items) do
-        local y=-(i-1)*58
-        local rule=self:GetItemRule(key,item.id)
-        H.text(child,item.name..(rule==false and ' [Excluded]' or rule==true and ' [Included]' or ' [Auto]'),11,0,y,580)
-        local function refresh() SD:RefreshUtilityButtons(true) SD:ShowItemPicker(key,label) end
-        local row={}
-        row.default=H.button(child,'Default',0,y-20,140,function()
-            if InCombatLockdown() then return end
-            SD:SetItemRule(key,item.id,true)
-            if key=='hearth' then SD.db.preferredHearth=item.id else
-                local spec=SD.itemSpec or SD:GetConsumableSpec() SD.db.itemOverrides[spec]=SD.db.itemOverrides[spec] or {} SD.db.itemOverrides[spec][key]=item.id
-            end
-            refresh()
-        end)
-        row.include=H.button(child,'Include',145,y-20,140,function() if not InCombatLockdown() then SD:SetItemRule(key,item.id,true) refresh() end end)
-        row.exclude=H.button(child,'Exclude',290,y-20,140,function() if not InCombatLockdown() then SD:SetItemRule(key,item.id,false) refresh() end end)
-        row.auto=H.button(child,'Auto',435,y-20,140,function() if not InCombatLockdown() then SD:SetItemRule(key,item.id,nil) refresh() end end)
-        f.rows[i]=row
-    end
-    H.button(f,'Close settings',20,-552,610,function() SD:CloseSettings() end)
-    f:Show()
 end
 -- Defer until the click has performed its native secure item action.
 SD:On("GLOBAL_MOUSE_UP",function(button)

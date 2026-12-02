@@ -183,6 +183,7 @@ function SD:DrawAdeptEnemyPreview()
     panel:Show()
 end
 function SD:UpdateAdeptEnemies()
+    if self.IsWorldTransitioning and self:IsWorldTransitioning() then return end
     if not enabled then return end
     if panel then panel.drag:EnableMouse(not InCombatLockdown()) end
     if preview and not InCombatLockdown() then self:DrawAdeptEnemyPreview() return end

@@ -260,7 +260,6 @@ local function refresh()
     end)
 end
 SD:On("ADDON_LOADED",refresh)
-SD:On("PLAYER_ENTERING_WORLD",refresh)
 SD:On("ZONE_CHANGED",refresh)
 SD:On("ZONE_CHANGED_INDOORS",refresh)
 SD:On("PLAYER_REGEN_ENABLED",refresh)

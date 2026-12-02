@@ -62,3 +62,11 @@ JSON is compact and copied from a single-line field, avoiding the native editor'
 ## Loading-screen transitions
 
 Native layout, docking, minimap and item-bar placement work pauses while loading and resumes once after the world has settled. Older queued alignment work is discarded across transitions. Saving managed placement no longer switches through another Edit Mode preset; Blizzard's native saved-layout event applies the changes in place. Actual hearth and ship transitions require client-side verification.
+
+## Native-event reuse
+
+Item cooldowns use Blizzard cooldown widgets and coalesced native cooldown events; there is no item-bar polling timer. Counts update when inventory changes. Dashboard bag-space and durability summaries are cached until Blizzard invalidates them. Aura events position aura lanes without restyling every unit card, and health/power events update only the relevant renderer.
+
+Full recipe walks now run only during an explicitly requested full character export, with the personal profession window open. Existing cached observations remain available. Profession list updates alone do not start background recipe scans.
+
+Small timers remain for FPS/latency, visible session elapsed-time statistics, UI hover fading, active route arrival checks and the combat enemy-list compatibility fallback. The fade animation itself stops after its short transition. Native controls, secure clicks, saved layouts and the loading-screen safeguards remain in place.

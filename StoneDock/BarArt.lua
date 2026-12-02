@@ -43,8 +43,8 @@ function SD:SkinNativeBarButton(button,show)
         if state.icon~=icon then
             if state.icon and state.icon.RemoveMaskTexture then state.icon:RemoveMaskTexture(state.mask) end
             icon:AddMaskTexture(state.mask) state.icon=icon
+            state.mask:ClearAllPoints() state.mask:SetAllPoints(icon)
         end
-        state.mask:ClearAllPoints() state.mask:SetAllPoints(icon)
     elseif not show and state.icon then
         if state.icon.RemoveMaskTexture then state.icon:RemoveMaskTexture(state.mask) end
         state.icon=nil
@@ -104,4 +104,3 @@ SD:On("PET_BAR_UPDATE",queue)
 SD:On("UPDATE_SHAPESHIFT_FORMS",queue)
 SD:On("PLAYER_REGEN_ENABLED",function()if SD.softBarArtAfterCombat then queue()end end)
 
-SD:On("ACTIONBAR_SLOT_CHANGED",queue)

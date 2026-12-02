@@ -544,16 +544,26 @@ local function value(fn, ...)
     return 0
 end
 
+local readiness={}
+local function invalidateReadiness(event,unit)
+    if event=="UNIT_INVENTORY_CHANGED" and unit~="player" then return end
+    if event~="UPDATE_INVENTORY_DURABILITY" then readiness.free=nil end
+    if event~="BAG_UPDATE_DELAYED" then readiness.durability=nil end
+end
+for _,event in ipairs({"BAG_UPDATE_DELAYED","UPDATE_INVENTORY_DURABILITY","PLAYER_EQUIPMENT_CHANGED","UNIT_INVENTORY_CHANGED","PLAYER_ENTERING_WORLD"}) do
+    SD:On(event,function(unit)invalidateReadiness(event,unit)end)
+end
 function SD:UpdateAdeptConsole()
+    if self.IsWorldTransitioning and self:IsWorldTransitioning() then return end
     local f = self.adeptConsole
     if not f or not f:IsShown() then return end
-    local free, durability = 0, 100
-    if C_Container and C_Container.GetContainerNumFreeSlots then
+    local free, durability = readiness.free or 0, readiness.durability or 100
+    if readiness.free==nil and C_Container and C_Container.GetContainerNumFreeSlots then
         for bag=0,NUM_BAG_SLOTS or 4 do
             free = free + value(C_Container.GetContainerNumFreeSlots,bag)
         end
     end
-    if GetInventoryItemDurability then
+    if readiness.durability==nil and GetInventoryItemDurability then
         for slot=1,19 do
             local current, maximum = GetInventoryItemDurability(slot)
             if type(current)=="number" and type(maximum)=="number"
@@ -561,6 +571,7 @@ function SD:UpdateAdeptConsole()
                 and maximum>0 then durability=math.min(durability,current/maximum*100) end
         end
     end
+    readiness.free,readiness.durability=free,durability
     local gold = math.floor(value(GetMoney)/10000)
     local latency = 0
     if GetNetStats then latency=value(function()return select(3,GetNetStats())end) end

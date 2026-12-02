@@ -1,5 +1,5 @@
 local addonName, SD = ...
-SD.name, SD.version = addonName, "0.14.5"
+SD.name, SD.version = addonName, "0.14.6"
 SD.defaults = {
     enabled = true,
     density = 1,
@@ -220,4 +220,3 @@ end
 SD:On("UI_SCALE_CHANGED", scheduleRefresh)
 SD:On("DISPLAY_SIZE_CHANGED", scheduleRefresh)
 SD:On("EDIT_MODE_LAYOUTS_UPDATED", scheduleRefresh)
-SD:On("PLAYER_ENTERING_WORLD", scheduleRefresh)

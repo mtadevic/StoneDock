@@ -57,11 +57,4 @@ function SD:ApplySessionLayout(force)
     self.featureBusy=nil
     return ok
 end
-SD:On("PLAYER_ENTERING_WORLD",function() C_Timer.After(2,function() SD:Run("Initialize auras",function() SD:ApplySessionLayout() SD:QueueRaidSplit() end) end) end)
 SD:On("PLAYER_REGEN_ENABLED",function() SD:ApplySessionLayout() end)
-SD:On("EDIT_MODE_LAYOUTS_UPDATED",function()
-    if SD.db and not SD.featurePending then
-        SD.featurePending=true
-        C_Timer.After(0.5,function() SD:Run("Update auras",function() SD:ApplySessionLayout() end) SD.featurePending=nil end)
-    end
-end)
