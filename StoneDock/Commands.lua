@@ -58,10 +58,10 @@ function SD:BuildReport()
         "Combat: " .. tostring(InCombatLockdown()),
         "Loading transition: "..tostring(self.worldTransitioning==true).."; generation="..tostring(self.worldEpoch or 0).."; settled refreshes="..tostring(self.worldResumeCount or 0),
         "Current-session error: " .. tostring(self.lastError or "none"),
-        "Previous recorded error: " .. tostring(StoneDockCharDB.lastError or "none"),
+        "Saved error history (may predate this session/build): " .. tostring(StoneDockCharDB.lastError or "none"),
         "", "Item bar:",
     }
-    lines[#lines+1]="Blocked interface actions (most recent 8):"
+    lines[#lines+1]="Blocked interface action history (most recent 8; retained across sessions):"
     for _,record in ipairs(StoneDockCharDB.blockedActions or {}) do
         lines[#lines+1]=string.format("%s | %s | %s | %s | combat=%s | count=%d | %s",record.time,record.event,record.addon,record.action,tostring(record.combat),record.count,record.context)
         if record.stack then lines[#lines+1]=record.stack end
@@ -128,7 +128,7 @@ function SD:ShowReport()
         report="Lazai Adept "..tostring(self.version).." diagnostic fallback\n"
             .."Report generation failed: "..tostring(report).."\n"
             .."Current-session error: "..tostring(self.lastError or "none").."\n"
-            .."Previous recorded error: "..tostring(StoneDockCharDB.lastError or "none")
+            .."Saved error history (may predate this session/build): "..tostring(StoneDockCharDB.lastError or "none")
     end
     StoneDockCharDB.lastReport=report
     local shown,err=pcall(self.ShowCopyDialog,self,"Lazai Adept diagnostics",report)
