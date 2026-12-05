@@ -1,5 +1,5 @@
 local addonName, SD = ...
-SD.name, SD.version = addonName, "0.14.7"
+SD.name, SD.version = addonName, "0.14.8"
 SD.defaults = {
     enabled = true,
     density = 1,
