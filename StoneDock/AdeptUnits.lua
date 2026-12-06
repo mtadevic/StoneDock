@@ -6,6 +6,12 @@ local auraPoints = {}
 local auraLayers = {}
 local alphaHooks = setmetatable({}, {__mode="k"})
 local active
+local restSeat
+local function nativeRestLoop()
+    local content=PlayerFrame and PlayerFrame.PlayerFrameContent
+    local contextual=content and content.PlayerFrameContentContextual
+    return contextual and contextual.PlayerRestLoop
+end
 local maskPath = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 
 local function text(parent,size)
@@ -309,6 +315,13 @@ function SD:RefreshAdeptUnitFrames(enabled)
     if InCombatLockdown() then return end
     active=enabled and not self.editing
     if not active then
+        if restSeat then
+            local f=restSeat.frame
+            restorePoints(f,restSeat.points)
+            f:SetSize(restSeat.w,restSeat.h) f:SetScale(restSeat.scale)
+            f:SetFrameStrata(restSeat.strata) f:SetFrameLevel(restSeat.level)
+            restSeat=nil
+        end
         self.adeptAuraClearance=nil
         for region,alpha in pairs(originalAlpha) do region:SetAlpha(alpha) end
         originalAlpha={}
@@ -360,7 +373,7 @@ function SD:RefreshAdeptUnitFrames(enabled)
         end
     end
     local function suppress(root,owner,depth)
-        if not root or root.stoneDockAdeptCard or depth>5 or (root~=owner and roots[root]) then return end
+        if not root or root==nativeRestLoop() or root.stoneDockAdeptCard or depth>5 or (root~=owner and roots[root]) then return end
         if root.GetRegions then
             for _,region in ipairs({root:GetRegions()}) do
                 if originalAlpha[region]==nil then originalAlpha[region]=region:GetAlpha() end
@@ -406,6 +419,24 @@ function SD:RefreshAdeptUnitFrames(enabled)
                 local name=frame:GetName()
                 local cast=frame.spellbar or frame.SpellBar or frame.CastBar or (name and _G[name.."SpellBar"])
                 self:SeatAdeptCastBar(cast,cards[frame])
+            end
+            if unit=="player" then
+                local resting=nativeRestLoop()
+                if resting then
+                    local points=savePoints(resting)
+                    if not restSeat and points then
+                        restSeat={frame=resting,points=points,w=resting:GetWidth(),h=resting:GetHeight(),
+                            scale=resting:GetScale(),strata=resting:GetFrameStrata(),level=resting:GetFrameLevel()}
+                    end
+                    if restSeat then
+                        local parent=resting:GetParent() or UIParent
+                        resting:SetScale(cards[frame]:GetEffectiveScale()/parent:GetEffectiveScale())
+                        resting:ClearAllPoints() resting:SetSize(20,20)
+                        resting:SetPoint("TOPRIGHT",cards[frame].portrait,"TOPRIGHT",2,2)
+                        resting:SetFrameStrata(cards[frame]:GetFrameStrata())
+                        resting:SetFrameLevel(cards[frame]:GetFrameLevel()+2)
+                    end
+                end
             end
             suppress(frame,frame,0)
             cards[frame]:Show()
