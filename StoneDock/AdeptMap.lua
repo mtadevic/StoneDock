@@ -21,6 +21,23 @@ local function snapshot(button)
     return saved
 end
 
+local drawerClickHooks=setmetatable({}, {__mode="k"})
+local function closeAfterLauncherClick(button)
+    local drawer=SD.adeptMapDrawer
+    if not SD.adeptMapActive or not drawer or button:GetParent()~=drawer then return end
+    -- Let the launcher's original click (including secure actions) finish first.
+    C_Timer.After(0,function()
+        if not SD.adeptMapActive or button:GetParent()~=drawer or not drawer:IsShown() then return end
+        if InCombatLockdown() then SD.adeptMapCloseAfterCombat=true else drawer:Hide() end
+    end)
+end
+SD:On("PLAYER_REGEN_ENABLED",function()
+    if SD.adeptMapCloseAfterCombat then
+        SD.adeptMapCloseAfterCombat=nil
+        if SD.adeptMapDrawer then SD.adeptMapDrawer:Hide() end
+    end
+end)
+
 local function collectButtons(self)
     if InCombatLockdown() or not self.adeptMapActive then return end
     local buttons,seen={},{}
@@ -71,6 +88,10 @@ local function collectButtons(self)
             self.adeptMapButtons[button]=snapshot(button)
             nativeSet(button,"SetScript","OnDragStart",nil)
             nativeSet(button,"SetScript","OnDragStop",nil)
+        end
+        if not drawerClickHooks[button] then
+            button:HookScript("OnClick",closeAfterLauncherClick)
+            drawerClickHooks[button]=true
         end
         local x,y=10+((i-1)%columns)*36,-10-math.floor((i-1)/columns)*36
         local point,relative,_,oldX,oldY=button:GetPoint(1)
