@@ -122,11 +122,27 @@ function SD:CollectAdeptMapButtons()
     if not ok then self:ReportError("Addon icon drawer",err) end
 end
 
+-- Alpha does not disable input: the invisible native zone button opens the map.
+function SD:SuppressAdeptZoneButton(enabled)
+    if not enabled then
+        local saved=self.adeptZoneButtonInput
+        if saved then saved.frame:EnableMouse(saved.mouse) self.adeptZoneButtonInput=nil end
+        return
+    end
+    local button=MinimapCluster and MinimapCluster.ZoneTextButton
+    if not button or not button.IsMouseEnabled then return end
+    if not self.adeptZoneButtonInput then
+        self.adeptZoneButtonInput={frame=button,mouse=button:IsMouseEnabled()}
+    end
+    button:EnableMouse(false)
+end
+
 local function refreshMinimap(self)
     if self.IsWorldTransitioning and self:IsWorldTransitioning() then return end
     if not Minimap or InCombatLockdown() then return end
     local active=self.db and self.db.enabled and self.layoutName=="Adept" and self:IsOurLayoutActive()
     self.adeptMapActive=active
+    self:SuppressAdeptZoneButton(active)
     if not active then
         if self.adeptMapSaved then
             Minimap:SetMaskTexture(self.adeptMapSaved.mask)
@@ -173,6 +189,13 @@ local function refreshMinimap(self)
         border.header=header
         header:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8"})
         header:SetBackdropColor(.13,.135,.14,1)
+        local zoneButton=CreateFrame("Button",nil,header)
+        border.zoneButton=zoneButton
+        zoneButton:SetPoint("TOPLEFT",header,"TOPLEFT",4,-1)
+        zoneButton:SetHeight(24)
+        zoneButton:SetFrameLevel(header:GetFrameLevel()+9)
+        zoneButton:EnableMouse(true)
+        zoneButton:SetScript("OnClick",function() ToggleWorldMap() end)
         border.zone=header:CreateFontString(nil,"OVERLAY")
         border.zone:SetFont("Fonts\\FRIZQT__.TTF",11,"")
         border.zone:SetPoint("TOPLEFT",8,-4)
@@ -265,6 +288,7 @@ local function refreshMinimap(self)
         end
     end
     self.adeptMapBorder:Show()
+    self.adeptMapBorder.zoneButton:SetWidth(math.max(40,Minimap:GetWidth()-108))
     self.adeptMapBorder.zone:SetWidth(math.max(40,Minimap:GetWidth()-104))
     self.adeptMapBorder.zone:SetText((GetMinimapZoneText and GetMinimapZoneText()) or GetZoneText())
     self:CollectAdeptMapButtons()
@@ -278,8 +302,14 @@ function SD:RefreshAdeptMinimap()
     if not ok then self:ReportError("Adept minimap",err) end
 end
 
+function SD:UpdateAdeptZoneLabel()
+    local label=self.adeptMapBorder and self.adeptMapBorder.zone
+    if label then label:SetText((GetMinimapZoneText and GetMinimapZoneText()) or GetZoneText()) end
+end
+
 local queued
 local function refresh()
+    SD:UpdateAdeptZoneLabel()
     if queued then return end
     queued=true
     C_Timer.After(.4,function()
@@ -290,6 +320,8 @@ end
 SD:On("ADDON_LOADED",refresh)
 SD:On("ZONE_CHANGED",refresh)
 SD:On("ZONE_CHANGED_INDOORS",refresh)
+SD:On("ZONE_CHANGED_NEW_AREA",refresh)
+SD:On("PLAYER_ENTERING_WORLD",function()SD:UpdateAdeptZoneLabel()end)
 SD:On("PLAYER_REGEN_ENABLED",refresh)
 SD:On("GLOBAL_MOUSE_DOWN",function()
     local drawer=SD.adeptMapDrawer

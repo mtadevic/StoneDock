@@ -25,7 +25,10 @@ function SD:HandleWorldEvent(event)
     end
     if event=="PLAYER_LEAVING_WORLD" or event=="LOADING_SCREEN_ENABLED" then
         self.worldEpoch=(self.worldEpoch or 0)+1
-        self.worldTransitioning=true self.worldEntered=nil
+        -- A late loading-screen event must not erase an already received
+        -- entering-world event for this transition, or settling can stall.
+        if event=="PLAYER_LEAVING_WORLD" or not self.worldTransitioning then self.worldEntered=nil end
+        self.worldTransitioning=true
         if event=="LOADING_SCREEN_ENABLED" then self.worldLoadingScreen=true end
     elseif event=="PLAYER_ENTERING_WORLD" then
         self.worldTransitioning=true self.worldEntered=true settle()
