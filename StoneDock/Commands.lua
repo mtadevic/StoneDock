@@ -88,7 +88,7 @@ function SD:BuildReport()
     end
     lines[#lines+1]=""
     lines[#lines+1]="Native frame geometry:"
-    for _, name in ipairs({ "MainActionBar", "MultiBarBottomLeft", "MultiBarBottomRight", "MultiBarRight", "MinimapCluster", "PlayerFrame", "TargetFrame", "ChatFrame1", "MicroMenu", "BagsBar", "CompactPartyFrame", "CompactRaidFrameContainer" }) do
+    for _, name in ipairs({ "MainActionBar", "MultiBarBottomLeft", "MultiBarBottomRight", "MultiBarRight", "MinimapCluster", "PlayerFrame", "TargetFrame", "ChatFrame1", "MicroMenu", "MicroMenuContainer", "BagsBar", "CompactPartyFrame", "CompactRaidFrameContainer" }) do
         local f = _G[name]
         if f then
             local point, relative, relativePoint, x, y = f:GetPoint(1)
@@ -101,7 +101,12 @@ function SD:BuildReport()
     if full then
         table.insert(lines, "Active layout index: " .. tostring(full.activeLayout))
         local active=full.layouts[full.activeLayout]
+        lines[#lines+1]=string.format("Micro-menu intended well: x=%.1f width=%.1f (UIParent units)",g.menuDrawer.x*g.scale,g.menuDrawer.w*g.scale)
         for _,info in ipairs(active and active.systems or {}) do
+            if info.system==Enum.EditModeSystem.MicroMenu then
+                local a=info.anchorInfo or {}
+                lines[#lines+1]=string.format("Saved micro-menu container anchor: %s %s %s %.1f %.1f",tostring(a.point),tostring(a.relativeTo),tostring(a.relativePoint),a.offsetX or 0,a.offsetY or 0)
+            end
             if info.system==Enum.EditModeSystem.ActionBar and info.systemIndex<=3 then
                 for _,setting in ipairs(info.settings or {}) do
                     if setting.setting==Enum.EditModeActionBarSetting.NumIcons then
