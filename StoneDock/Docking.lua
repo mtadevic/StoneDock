@@ -205,7 +205,31 @@ function SD:PrecisionAlign(bagsOnly)
         if self.db.arrangeUtility then
             local _,_,_,height=union({MicroMenu})
             local y=3*(MicroMenu and MicroMenu:GetEffectiveScale() or UIParent:GetEffectiveScale())/UIParent:GetEffectiveScale()+(height or 0)/2
-            correct(Enum.EditModeSystem.MicroMenu,nil,{MicroMenu},(g.menuDrawer.x+g.menuDrawer.w/2)*g.scale,y)
+            local targetX=(g.menuDrawer.x+g.menuDrawer.w/2)*g.scale
+            local x,visibleY=union({MicroMenu})
+            local cx,cy,cw,ch=rootRect(MicroMenuContainer)
+            if x and cx and MicroMenu:GetParent()==MicroMenuContainer then
+                -- SaveLayouts can apply asynchronously. Derive an absolute anchor
+                -- from live parent/child geometry; never add the same live delta
+                -- repeatedly to an already corrected but not-yet-applied anchor.
+                local anchor={point="CENTER",relativeTo="UIParent",relativePoint="BOTTOMLEFT",
+                    offsetX=targetX-x+cx+cw/2,offsetY=y-visibleY+cy+ch/2}
+                for _,info in ipairs(layout.systems) do
+                    if info.system==Enum.EditModeSystem.MicroMenu then
+                        local previous=info.anchorInfo or {}
+                        if previous.point~=anchor.point or previous.relativeTo~=anchor.relativeTo
+                            or previous.relativePoint~=anchor.relativePoint or info.anchorInfo2 or info.isInDefaultPosition
+                            or math.abs((previous.offsetX or 0)-anchor.offsetX)>.25
+                            or math.abs((previous.offsetY or 0)-anchor.offsetY)>.25 then
+                            info.anchorInfo=anchor info.anchorInfo2=nil info.isInDefaultPosition=false
+                            changed=true
+                        end
+                        break
+                    end
+                end
+            elseif not MicroMenuContainer then
+                correct(Enum.EditModeSystem.MicroMenu,nil,{MicroMenu},targetX,y)
+            end
         end
     end
     if self.db.arrangeUtility then
