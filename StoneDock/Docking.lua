@@ -322,6 +322,20 @@ function SD:CreateDocking()
             if SD.db then SD:Run("Bag window placement", function() SD:DockBags() end) end
         end)
     end
+    if not self.microControlsHooked and MicroMenu then
+        self.microControlsHooked=true
+        local function menuChanged()
+            if not SD.db or not SD.db.enabled or not SD.db.arrangeUtility
+                or SD.layoutWriteBusy or SD.precisionBusy or SD.editing then return end
+            -- Vehicle/pet-battle overrides temporarily own the menu. Let Blizzard
+            -- restore its normal parent before correcting the dashboard placement.
+            if MicroMenuContainer and MicroMenu:GetParent()~=MicroMenuContainer then return end
+            if SD:IsOurLayoutActive() then SD:SchedulePrecisionAlignment() end
+        end
+        for _,method in ipairs({"Layout","UpdateScale"}) do
+            if type(MicroMenu[method])=="function" then hooksecurefunc(MicroMenu,method,menuChanged) end
+        end
+    end
     if not self.bagControlsHooked and BagsBar and BagsBar.Layout then
         self.bagControlsHooked = true
         hooksecurefunc(BagsBar, "Layout", function()
