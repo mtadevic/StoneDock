@@ -233,10 +233,25 @@ function SD:PrecisionAlign(bagsOnly)
         end
     end
     if self.db.arrangeUtility then
-        local buttons=bagButtons()
-        local _,_,_,height=union(buttons)
-        local y=3*(BagsBar and BagsBar:GetEffectiveScale() or UIParent:GetEffectiveScale())/UIParent:GetEffectiveScale()+(height or 0)/2
-        correct(Enum.EditModeSystem.Bags,nil,buttons,(g.bagDrawer.x+g.bagDrawer.w/2)*g.scale,y)
+        if BagsBar then
+            local factor=BagsBar:GetEffectiveScale()/UIParent:GetEffectiveScale()
+            local anchor={point="BOTTOMLEFT",relativeTo="UIParent",relativePoint="BOTTOMLEFT",
+                offsetX=(g.bagDrawer.x+g.bagDrawer.w/2)*g.scale-BagsBar:GetWidth()*factor/2,
+                offsetY=3*factor}
+            for _,info in ipairs(layout.systems) do
+                if info.system==Enum.EditModeSystem.Bags then
+                    local previous=info.anchorInfo or {}
+                    if previous.point~=anchor.point or previous.relativeTo~=anchor.relativeTo
+                        or previous.relativePoint~=anchor.relativePoint or info.anchorInfo2 or info.isInDefaultPosition
+                        or math.abs((previous.offsetX or 0)-anchor.offsetX)>.25
+                        or math.abs((previous.offsetY or 0)-anchor.offsetY)>.25 then
+                        info.anchorInfo=anchor info.anchorInfo2=nil info.isInDefaultPosition=false
+                        changed=true
+                    end
+                    break
+                end
+            end
+        end
     end
     if changed then
         self:SaveAndRefreshLayout(full, index)

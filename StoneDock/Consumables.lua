@@ -491,7 +491,7 @@ function SD:RefreshUtilityButtons(scan)
     end
     width=math.max(size,visible*(size+spacing)-spacing)
     self.utilityRoot:ClearAllPoints()
-    self.utilityRoot:SetPoint("BOTTOMLEFT",UIParent,"BOTTOMLEFT",g.itemWell.x,g.itemWell.y)
+    self.utilityRoot:SetPoint("BOTTOM",UIParent,"BOTTOMLEFT",g.bagDrawer.x+g.bagDrawer.w/2,g.itemWell.y)
     local saved=self.db.utilityPositions and self.db.utilityPositions["adept"]
     if saved then
         self.utilityRoot:ClearAllPoints()
