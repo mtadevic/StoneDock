@@ -17,7 +17,7 @@ function SD:ConfigurePlayerAuras(layout, geometry)
             H.setting(info,A.IconWrap,spec[6])
             H.setting(info,A.IconSize,60*g.scale)
             H.setting(info,A.IconPadding,5)
-            H.setting(info,spec[5],6)
+            H.setting(info,spec[5],10)
             if g.variant=="adept" then
                 local y=g.base.h+8*g.density+(spec[1]==I.BuffFrame and 50 or 8)
                 info.anchorInfo={point="BOTTOMLEFT",relativeTo="UIParent",relativePoint="BOTTOMLEFT",offsetX=(g.menuDrawer.x+8)*g.scale,offsetY=y*g.scale}
@@ -32,7 +32,7 @@ end
 
 function SD:ApplySessionLayout(force)
     if self.layoutWriteBusy or self.featureBusy or not self.db or not self.db.enabled or self:IsBusy() or not self:IsOurLayoutActive() then return false end
-    local stamp=self.layoutName=="Adept" and "adept-aura-window-1" or "rows-auras-1"
+    local stamp=self.layoutName=="Adept" and "adept-aura-window-2" or "rows-auras-1"
     if not force and StoneDockCharDB.featureLayout==stamp then return true end
     local full=self:GetFullLayouts()
     if not full then return false end
