@@ -163,41 +163,33 @@ function SD:RefreshAdeptAuraWindow()
     if InCombatLockdown() or self:IsWorldTransitioning() then return end
     local g=self:GetGeometry()
     if not window then
-        window=CreateFrame("Frame","LazaiAdeptAuraWindow",UIParent,"BackdropTemplate")
+        window=CreateFrame("Frame","LazaiAdeptAuraWindow",UIParent)
         self.adeptAuraWindow=window window:EnableMouse(false)
         window:SetFrameStrata("HIGH") window:SetFrameLevel(1)
-        window:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",edgeFile="Interface\\Buttons\\WHITE8X8",edgeSize=1})
-        window:SetBackdropColor(.06,.065,.07,.5) window:SetBackdropBorderColor(.42,.39,.31,.7)
-        window.labels={}
-        for i,label in ipairs({"BUFFS","DEBUFFS"}) do
-            local caption=window:CreateFontString(nil,"OVERLAY")
-            caption:SetFont("Fonts\\ARIALN.TTF",10,"") caption:SetTextColor(.88,.84,.73)
-            caption:SetText(label) window.labels[i]=caption
-        end
+
     end
     local buffs=self:GetVisibleArtworkBounds(BuffFrame)
     local debuffs=self:GetVisibleArtworkBounds(DebuffFrame)
-    local bh=buffs and buffs.h/g.scale or 18*g.density
-    local dh=debuffs and debuffs.h/g.scale or 18*g.density
-    local width=math.max(g.menuDrawer.w,(buffs and buffs.w/g.scale or 0)+16,(debuffs and debuffs.w/g.scale or 0)+16)
+    local bh=buffs and buffs.h/g.scale or 0
+    local dh=debuffs and debuffs.h/g.scale or 0
+    local gap=bh>0 and dh>0 and 4*g.density or 0
+    local width=math.max(1,buffs and buffs.w/g.scale or 0,debuffs and debuffs.w/g.scale or 0)
     window:SetScale(g.scale) window:ClearAllPoints()
     window:SetPoint("BOTTOMLEFT",UIParent,"BOTTOMLEFT",g.menuDrawer.x,g.base.h+8*g.density)
-    window:SetSize(width,bh+dh+48)
-    local positions={8+dh+22,8}
+    window:SetSize(width,math.max(1,bh+dh+gap))
+    local positions={dh+gap,0}
     for i,aura in pairs({BuffFrame,DebuffFrame}) do
         local bounds=i==1 and buffs or debuffs
         if aura and bounds then
             local point,parent,relative,x,y=aura:GetPoint(1)
             local factor=aura:GetEffectiveScale()/UIParent:GetEffectiveScale()
-            local desiredX=(g.menuDrawer.x+8)*g.scale
+            local desiredX=g.menuDrawer.x*g.scale
             local desiredY=(g.base.h+8*g.density+positions[i])*g.scale
             if point then
                 aura:ClearAllPoints()
                 aura:SetPoint(point,parent,relative,(x or 0)+(desiredX-bounds.x)/factor,(y or 0)+(desiredY-bounds.y)/factor)
             end
         end
-        local label=window.labels[i] label:ClearAllPoints()
-        label:SetPoint("BOTTOMLEFT",window,"BOTTOMLEFT",8,positions[i]+(i==1 and bh or dh)+2)
     end
     window:Show()
 end
