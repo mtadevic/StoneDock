@@ -8,7 +8,7 @@ SD.moduleDefinitions={
  {key="arrangeGroups",label="Group-frame arrangement",description="Automatically seat party/raid cells in the grooves."},
  {key="splitRaid",label="Split raid banks",description="Distribute raid groups across the map."},
  {key="dockPet",label="Pet-frame docking",description="Keep the pet frame attached beside the player."},
- {key="attachPlayerAuras",label="Player aura arrangement",description="Attach native buffs above and debuffs below the player."},
+ {key="attachPlayerAuras",label="Player aura arrangement",description="Place native buffs and debuffs in a window above At a Glance."},
  {key="arrangeUtility",label="Bag/menu docking",description="Automatically arrange bag windows and interface controls."},
  {key="fadeUI",label="Dashboard combat fading",description="Use your configured out-of-combat opacity."},
  {key="fadeHUD",label="HUD combat fading",description="Separate fading for the curved HUD."},

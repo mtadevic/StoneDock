@@ -36,7 +36,7 @@ local schemas = {
     }},
     units = {title="Player, party & raid",description="Keep group frames readable and seated above your action bars.",sections={
         section("Display",{check("stoneUnits","Show stone trim"),check("groupClassColors","Use class colors"),
-            check("splitRaid","Split raid groups around the map"),check("attachPlayerAuras","Attach buffs and debuffs to the player frame")}),
+            check("splitRaid","Split raid groups around the map"),check("attachPlayerAuras","Buff/debuff window above At a Glance")}),
         section("Adept engaged enemies",{
             check("adeptEnemyList","Show engaged-enemies panel (Adept)","Display only; tracks available nameplates, target, focus and bosses while you are in combat. No clickable targeting or sounds."),
             range("adeptEnemyOpacity","Enemy panel background opacity",0,1,0.05),

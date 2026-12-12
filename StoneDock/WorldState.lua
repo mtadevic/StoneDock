@@ -27,10 +27,16 @@ function SD:HandleWorldEvent(event)
         self.worldEpoch=(self.worldEpoch or 0)+1
         -- A late loading-screen event must not erase an already received
         -- entering-world event for this transition, or settling can stall.
-        if event=="PLAYER_LEAVING_WORLD" or not self.worldTransitioning then self.worldEntered=nil end
+        if event=="PLAYER_LEAVING_WORLD" then
+            self.worldAwaitingEntry=true self.worldEntered=nil
+        elseif not self.worldTransitioning then
+            -- Graphics/loading-screen-only cycles need not send another world entry.
+            self.worldEntered=self.worldHasEntered and not self.worldAwaitingEntry or nil
+        end
         self.worldTransitioning=true
         if event=="LOADING_SCREEN_ENABLED" then self.worldLoadingScreen=true end
     elseif event=="PLAYER_ENTERING_WORLD" then
+        self.worldHasEntered=true self.worldAwaitingEntry=nil
         self.worldTransitioning=true self.worldEntered=true settle()
     elseif event=="LOADING_SCREEN_DISABLED" then
         self.worldLoadingScreen=nil settle()

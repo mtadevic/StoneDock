@@ -156,6 +156,52 @@ function SD:FitAdeptPlayerAuraLane(aura,card,debuff)
     aura:SetPoint(point,parent,relative,(oldX or 0)+dx/factor,(oldY or 0)+dy/factor)
 end
 
+-- Keep native aura buttons and handlers; move only their owning frames.
+function SD:RefreshAdeptAuraWindow()
+    local window=self.adeptAuraWindow
+    if not active or not self.db.attachPlayerAuras then if window then window:Hide() end return end
+    if InCombatLockdown() or self:IsWorldTransitioning() then return end
+    local g=self:GetGeometry()
+    if not window then
+        window=CreateFrame("Frame","LazaiAdeptAuraWindow",UIParent,"BackdropTemplate")
+        self.adeptAuraWindow=window window:EnableMouse(false)
+        window:SetFrameStrata("HIGH") window:SetFrameLevel(1)
+        window:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",edgeFile="Interface\\Buttons\\WHITE8X8",edgeSize=1})
+        window:SetBackdropColor(.06,.065,.07,.5) window:SetBackdropBorderColor(.42,.39,.31,.7)
+        window.labels={}
+        for i,label in ipairs({"BUFFS","DEBUFFS"}) do
+            local caption=window:CreateFontString(nil,"OVERLAY")
+            caption:SetFont("Fonts\\ARIALN.TTF",10,"") caption:SetTextColor(.88,.84,.73)
+            caption:SetText(label) window.labels[i]=caption
+        end
+    end
+    local buffs=self:GetVisibleArtworkBounds(BuffFrame)
+    local debuffs=self:GetVisibleArtworkBounds(DebuffFrame)
+    local bh=buffs and buffs.h/g.scale or 18*g.density
+    local dh=debuffs and debuffs.h/g.scale or 18*g.density
+    local width=math.max(g.menuDrawer.w,(buffs and buffs.w/g.scale or 0)+16,(debuffs and debuffs.w/g.scale or 0)+16)
+    window:SetScale(g.scale) window:ClearAllPoints()
+    window:SetPoint("BOTTOMLEFT",UIParent,"BOTTOMLEFT",g.menuDrawer.x,g.base.h+8*g.density)
+    window:SetSize(width,bh+dh+48)
+    local positions={8+dh+22,8}
+    for i,aura in pairs({BuffFrame,DebuffFrame}) do
+        local bounds=i==1 and buffs or debuffs
+        if aura and bounds then
+            local point,parent,relative,x,y=aura:GetPoint(1)
+            local factor=aura:GetEffectiveScale()/UIParent:GetEffectiveScale()
+            local desiredX=(g.menuDrawer.x+8)*g.scale
+            local desiredY=(g.base.h+8*g.density+positions[i])*g.scale
+            if point then
+                aura:ClearAllPoints()
+                aura:SetPoint(point,parent,relative,(x or 0)+(desiredX-bounds.x)/factor,(y or 0)+(desiredY-bounds.y)/factor)
+            end
+        end
+        local label=window.labels[i] label:ClearAllPoints()
+        label:SetPoint("BOTTOMLEFT",window,"BOTTOMLEFT",8,positions[i]+(i==1 and bh or dh)+2)
+    end
+    window:Show()
+end
+
 function SD:RefreshAdeptAuraClearance()
     local g=self:GetGeometry()
     local top=0
@@ -323,6 +369,7 @@ function SD:RefreshAdeptUnitFrames(enabled)
             restSeat=nil
         end
         self.adeptAuraClearance=nil
+        if self.adeptAuraWindow then self.adeptAuraWindow:Hide() end
         for region,alpha in pairs(originalAlpha) do region:SetAlpha(alpha) end
         originalAlpha={}
         for cast,saved in pairs(castSeats) do
@@ -483,9 +530,10 @@ function SD:RefreshAdeptAuraLanes()
                         auraPoints[aura]={}
                         for j=1,aura:GetNumPoints() do auraPoints[aura][j]={aura:GetPoint(j)} end
                     end
-                    aura:ClearAllPoints()
-                    aura:SetPoint(i==1 and "BOTTOMLEFT" or "BOTTOMRIGHT",cards[frame],"TOPLEFT",i==1 and 0 or -8,3)
-                    self:FitAdeptPlayerAuraLane(aura,cards[frame],i==2)
+                    if not aura.stoneDockWindowHooked and type(aura.UpdateGridLayout)=="function" and hooksecurefunc then
+                        aura.stoneDockWindowHooked=true
+                        hooksecurefunc(aura,"UpdateGridLayout",function() SD:QueueAdeptUnitFrameRefresh(true) end)
+                    end
                     auraLayer(aura,cards[frame])
                 end
             end
@@ -513,6 +561,7 @@ function SD:RefreshAdeptAuraLanes()
             end
         end
     end
+    self:RefreshAdeptAuraWindow()
     self:RefreshAdeptAuraClearance()
 end
 
