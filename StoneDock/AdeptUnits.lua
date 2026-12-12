@@ -7,6 +7,16 @@ local auraLayers = {}
 local alphaHooks = setmetatable({}, {__mode="k"})
 local active
 local restSeat
+local auraStrides={}
+local function restoreAuraStrides()
+    for aura,saved in pairs(auraStrides) do
+        if aura.AuraContainer then
+            aura.AuraContainer.iconStride=saved.stride
+            if aura.UpdateGridLayout then aura:UpdateGridLayout() end
+        end
+    end
+    auraStrides={}
+end
 local function nativeRestLoop()
     local content=PlayerFrame and PlayerFrame.PlayerFrameContent
     local contextual=content and content.PlayerFrameContentContextual
@@ -159,7 +169,10 @@ end
 -- Keep native aura buttons and handlers; move only their owning frames.
 function SD:RefreshAdeptAuraWindow()
     local window=self.adeptAuraWindow
-    if not active or not self.db.attachPlayerAuras then if window then window:Hide() end return end
+    if not active or not self.db.attachPlayerAuras then
+        if window then window:Hide() end
+        restoreAuraStrides() return
+    end
     if InCombatLockdown() or self:IsWorldTransitioning() then return end
     local g=self:GetGeometry()
     if not window then
@@ -167,6 +180,14 @@ function SD:RefreshAdeptAuraWindow()
         self.adeptAuraWindow=window window:EnableMouse(false)
         window:SetFrameStrata("HIGH") window:SetFrameLevel(1)
 
+    end
+    for _,aura in pairs({BuffFrame,DebuffFrame}) do
+        local container=aura.AuraContainer
+        if container and container.iconStride~=10 and type(aura.UpdateGridLayout)=="function" then
+            if auraStrides[aura]==nil then auraStrides[aura]={stride=container.iconStride} end
+            container.iconStride=10
+            aura:UpdateGridLayout()
+        end
     end
     local buffs=self:GetVisibleArtworkBounds(BuffFrame)
     local debuffs=self:GetVisibleArtworkBounds(DebuffFrame)
@@ -361,6 +382,7 @@ function SD:RefreshAdeptUnitFrames(enabled)
             restSeat=nil
         end
         self.adeptAuraClearance=nil
+        restoreAuraStrides()
         if self.adeptAuraWindow then self.adeptAuraWindow:Hide() end
         for region,alpha in pairs(originalAlpha) do region:SetAlpha(alpha) end
         originalAlpha={}

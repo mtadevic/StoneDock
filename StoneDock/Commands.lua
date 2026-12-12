@@ -96,6 +96,10 @@ function SD:BuildReport()
             table.insert(lines, string.format("%s: %.1fx%.1f scale=%.3f shown=%s; %s %s %s %.1f %.1f", name, f:GetWidth(), f:GetHeight(), f:GetScale(), tostring(f:IsShown()), tostring(point), tostring(relativeName), tostring(relativePoint), x or 0, y or 0))
         else table.insert(lines, name .. ": absent") end
     end
+    for _,entry in ipairs({{"BuffFrame",BuffFrame},{"DebuffFrame",DebuffFrame}}) do
+        local frame=entry[2]
+        if frame then lines[#lines+1]=entry[1].." native row width: "..tostring(frame.AuraContainer and frame.AuraContainer.iconStride).."; system="..tostring(frame.system).." index="..tostring(frame.systemIndex) end
+    end
     local full, err = self:GetFullLayouts()
     table.insert(lines, "")
     if full then
