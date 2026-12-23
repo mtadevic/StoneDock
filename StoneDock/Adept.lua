@@ -14,7 +14,7 @@ function SD:GetAdeptGeometry(width, height, rise)
             icons=12, rows=2, iconSize=size, iconPadding=2}
     end
     return {
-        variant="adept", revision=17, width=width, height=height, scale=scale,
+        variant="adept", revision=18, width=width, height=height, scale=scale,
         density=rise, screenHeight=screenHeight,
         base=box(0,0,1920,132), left=box(0,0,350,132), right=box(1300,0,620,132),
         leftWell=box(640,12,310,72), rightWell=box(970,12,310,72),
@@ -22,7 +22,7 @@ function SD:GetAdeptGeometry(width, height, rise)
         map={x=960-82*rise,y=8*rise,w=164*rise,h=164*rise},
         menuDrawer=box(374,0,244,28), bagDrawer=box(1320,0,180,22),
         itemWell=box(1320,32,164,20), utilityIconSize=18*rise, utilityY=32*rise,
-        auxLeft=box(628,128,6*size+22,20), auxRight=box(1072,128,6*size+22,20),
+        auxLeft=box(628,128,220,20), auxRight=box(1072,128,208,20),
         auxTopInset=2*rise, auxRightTop=148*rise,
         trackingWell=box(650,122,620,10),
         cast={x=0,y=218*rise}, player={x=760,y=180*rise},
@@ -34,9 +34,9 @@ end
 
 function SD:GetAdeptAuxiliaryAnchors(g)
     return {
-        {index=11,point="BOTTOMLEFT",relativeTo="MainActionBar",relativePoint="TOPLEFT",x=0,y=14*g.density},
-        {index=12,point="BOTTOMRIGHT",relativeTo="MultiBarBottomRight",relativePoint="TOPRIGHT",x=0,y=14*g.density},
-        {index=13,point="BOTTOMRIGHT",relativeTo="MultiBarBottomRight",relativePoint="TOPRIGHT",x=0,y=14*g.density},
+        {index=11,point="TOPLEFT",relativeTo="UIParent",relativePoint="BOTTOMLEFT",x=640,y=146*g.density},
+        {index=12,point="TOPRIGHT",relativeTo="UIParent",relativePoint="BOTTOMLEFT",x=1268,y=148*g.density},
+        {index=13,point="TOPRIGHT",relativeTo="UIParent",relativePoint="BOTTOMLEFT",x=1268,y=148*g.density},
     }
 end
 

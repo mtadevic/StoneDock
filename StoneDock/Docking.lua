@@ -93,14 +93,10 @@ function SD:FitNativeControlSizes()
     self.nativeControlScales=self.nativeControlScales or {}
     local wanted={}
     local g=enabled and self:GetGeometry()
-    local function fit(frame,frames,width,height,visibleArt)
+    local function fit(frame,frames,width,height)
         if not frame then return end
         wanted[frame]=true
         local _,_,w,h=union(frames)
-        if visibleArt and self.GetVisibleArtworkBounds then
-            local bounds=self:GetVisibleArtworkBounds(frame)
-            if bounds then w,h=bounds.w,bounds.h end
-        end
         if not w or w<=0 or h<=0 then return end
         local ratio=math.min(width/w,height/h)
         local scale=frame:GetScale()*ratio
@@ -127,7 +123,7 @@ function SD:FitNativeControlSizes()
             if g.variant=="adept" then
                 for _,spec in ipairs({{StanceBar,g.auxLeft},{PetActionBar,g.auxRight},{PossessActionBar,g.auxRight}}) do
                     local frame,well=spec[1],spec[2]
-                    if frame and well then fit(frame,frame.actionButtons or {frame},(well.w-12)*g.scale,well.h*g.scale,true) end
+                    if frame and well then fit(frame,frame.actionButtons or {frame},(well.w-12)*g.scale,well.h*g.scale) end
                 end
             end
             fit(MicroMenu,{MicroMenu},(g.menuDrawer.w-16)*g.scale,(g.menuDrawer.h-4)*g.scale)
@@ -189,8 +185,8 @@ function SD:PrecisionAlign(bagsOnly)
             end
         end
         if self.db.arrangeUtility then
-            -- Follow the upper banks through native relative anchors. This keeps
-            -- auxiliary controls attached when primary rows swap or scale changes.
+            -- Preserve the established auxiliary seats independently of the bank
+            -- order. Only the four primary bank destinations were swapped.
             for _,spec in ipairs(self:GetAdeptAuxiliaryAnchors(g)) do
                 for _,info in ipairs(layout.systems) do
                     if info.system==Enum.EditModeSystem.ActionBar and info.systemIndex==spec.index then
