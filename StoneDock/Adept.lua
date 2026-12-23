@@ -14,7 +14,7 @@ function SD:GetAdeptGeometry(width, height, rise)
             icons=12, rows=2, iconSize=size, iconPadding=2}
     end
     return {
-        variant="adept", revision=14, width=width, height=height, scale=scale,
+        variant="adept", revision=15, width=width, height=height, scale=scale,
         density=rise, screenHeight=screenHeight,
         base=box(0,0,1920,132), left=box(0,0,350,132), right=box(1300,0,620,132),
         leftWell=box(640,12,310,72), rightWell=box(970,12,310,72),
@@ -28,7 +28,7 @@ function SD:GetAdeptGeometry(width, height, rise)
         cast={x=0,y=218*rise}, player={x=760,y=180*rise},
         target={x=1160,y=180*rise}, party={x=680,y=274*rise+(self.db.groupHeight or 36)},
         raid={x=680,y=274*rise+(self.db.groupHeight or 36)},
-        bars={bar(1,760,31),bar(2,760,94),bar(3,1160,31),bar(4,1160,94)},
+        bars={bar(1,760,94),bar(2,760,31),bar(3,1160,94),bar(4,1160,31)},
     }
 end
 
