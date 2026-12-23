@@ -14,7 +14,7 @@ function SD:GetAdeptGeometry(width, height, rise)
             icons=12, rows=2, iconSize=size, iconPadding=2}
     end
     return {
-        variant="adept", revision=16, width=width, height=height, scale=scale,
+        variant="adept", revision=17, width=width, height=height, scale=scale,
         density=rise, screenHeight=screenHeight,
         base=box(0,0,1920,132), left=box(0,0,350,132), right=box(1300,0,620,132),
         leftWell=box(640,12,310,72), rightWell=box(970,12,310,72),
@@ -22,13 +22,21 @@ function SD:GetAdeptGeometry(width, height, rise)
         map={x=960-82*rise,y=8*rise,w=164*rise,h=164*rise},
         menuDrawer=box(374,0,244,28), bagDrawer=box(1320,0,180,22),
         itemWell=box(1320,32,164,20), utilityIconSize=18*rise, utilityY=32*rise,
-        auxLeft=box(628,128,220,20), auxRight=box(1072,128,208,20),
+        auxLeft=box(628,128,6*size+22,20), auxRight=box(1072,128,6*size+22,20),
         auxTopInset=2*rise, auxRightTop=148*rise,
         trackingWell=box(650,122,620,10),
         cast={x=0,y=218*rise}, player={x=760,y=180*rise},
         target={x=1160,y=180*rise}, party={x=680,y=274*rise+(self.db.groupHeight or 36)},
         raid={x=680,y=274*rise+(self.db.groupHeight or 36)},
         bars={bar(1,760,94),bar(2,760,31),bar(3,1160,94),bar(4,1160,31)},
+    }
+end
+
+function SD:GetAdeptAuxiliaryAnchors(g)
+    return {
+        {index=11,point="BOTTOMLEFT",relativeTo="MainActionBar",relativePoint="TOPLEFT",x=0,y=14*g.density},
+        {index=12,point="BOTTOMRIGHT",relativeTo="MultiBarBottomRight",relativePoint="TOPRIGHT",x=0,y=14*g.density},
+        {index=13,point="BOTTOMRIGHT",relativeTo="MultiBarBottomRight",relativePoint="TOPRIGHT",x=0,y=14*g.density},
     }
 end
 
@@ -43,9 +51,12 @@ function SD:FinishAdeptLayout(layout, g, dashboardOnly, previousGeometry)
     if self.db.arrangeUtility then
         anchor(E.StatusTrackingBar,1,"TOP","TOP",0,-12*g.density)
         anchor(E.StatusTrackingBar,2,"TOP","TOP",0,-26*g.density)
-        anchor(E.ActionBar,11,"TOPLEFT","BOTTOMLEFT",640,168*g.density)
-        for index=12,13 do
-            anchor(E.ActionBar,index,"TOPRIGHT","BOTTOMLEFT",1280,148*g.density)
+        for _,spec in ipairs(self:GetAdeptAuxiliaryAnchors(g)) do
+            local info=H.find(layout,E.ActionBar,spec.index)
+            if info then
+                H.anchor(info,spec.point,spec.relativePoint,spec.x*g.scale,spec.y*g.scale)
+                info.anchorInfo.relativeTo=spec.relativeTo
+            end
         end
         if not dashboardOnly then
             anchor(E.ObjectiveTracker,nil,"TOPRIGHT","TOPRIGHT",-24,-290*g.density)

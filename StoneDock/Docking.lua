@@ -93,10 +93,14 @@ function SD:FitNativeControlSizes()
     self.nativeControlScales=self.nativeControlScales or {}
     local wanted={}
     local g=enabled and self:GetGeometry()
-    local function fit(frame,frames,width,height)
+    local function fit(frame,frames,width,height,visibleArt)
         if not frame then return end
         wanted[frame]=true
         local _,_,w,h=union(frames)
+        if visibleArt and self.GetVisibleArtworkBounds then
+            local bounds=self:GetVisibleArtworkBounds(frame)
+            if bounds then w,h=bounds.w,bounds.h end
+        end
         if not w or w<=0 or h<=0 then return end
         local ratio=math.min(width/w,height/h)
         local scale=frame:GetScale()*ratio
@@ -123,7 +127,7 @@ function SD:FitNativeControlSizes()
             if g.variant=="adept" then
                 for _,spec in ipairs({{StanceBar,g.auxLeft},{PetActionBar,g.auxRight},{PossessActionBar,g.auxRight}}) do
                     local frame,well=spec[1],spec[2]
-                    if frame and well then fit(frame,frame.actionButtons or {frame},(well.w-12)*g.scale,well.h*g.scale) end
+                    if frame and well then fit(frame,frame.actionButtons or {frame},(well.w-12)*g.scale,well.h*g.scale,true) end
                 end
             end
             fit(MicroMenu,{MicroMenu},(g.menuDrawer.w-16)*g.scale,(g.menuDrawer.h-4)*g.scale)
@@ -184,29 +188,24 @@ function SD:PrecisionAlign(bagsOnly)
                 end
             end
         end
-        -- Native auxiliary frames have invisible padding; align visible icons.
-        for _,spec in ipairs({
-            {11,StanceBar,g.auxLeft or g.leftWell,true,MultiBarBottomLeft,g.bars[2]},
-            {12,PetActionBar,g.auxRight or g.rightWell,false,MultiBarRight,g.bars[4]},
-            {13,PossessActionBar,g.auxRight or g.rightWell,false,MultiBarRight,g.bars[4]},
-        }) do
-            local frame,well=spec[2],spec[3]
-            local buttons={}
-            if frame and frame.actionButtons then
-                for _,button in ipairs(frame.actionButtons) do buttons[#buttons+1]=button end
-            elseif frame then buttons[1]=frame end
-            local _,_,w,h=union(buttons)
-            if w then
-                local alignRight=spec[4]
-                if g.auxTopInset then alignRight=not alignRight end
-                local edge=(alignRight and well.x+well.w-12 or well.x+12)*g.scale
-                local bottom=(well.y+well.h-18*g.density)*g.scale
-                if g.auxTopInset then
-                    local top=alignRight and g.auxRightTop or well.y+well.h-g.auxTopInset
-                    bottom=top*g.scale-h
+        if self.db.arrangeUtility then
+            -- Follow the upper banks through native relative anchors. This keeps
+            -- auxiliary controls attached when primary rows swap or scale changes.
+            for _,spec in ipairs(self:GetAdeptAuxiliaryAnchors(g)) do
+                for _,info in ipairs(layout.systems) do
+                    if info.system==Enum.EditModeSystem.ActionBar and info.systemIndex==spec.index then
+                        local anchor={point=spec.point,relativeTo=spec.relativeTo,relativePoint=spec.relativePoint,
+                            offsetX=spec.x*g.scale,offsetY=spec.y*g.scale}
+                        local previous=info.anchorInfo or {}
+                        if previous.point~=anchor.point or previous.relativeTo~=anchor.relativeTo
+                            or previous.relativePoint~=anchor.relativePoint or info.anchorInfo2 or info.isInDefaultPosition
+                            or math.abs((previous.offsetX or 0)-anchor.offsetX)>.25
+                            or math.abs((previous.offsetY or 0)-anchor.offsetY)>.25 then
+                            info.anchorInfo=anchor info.anchorInfo2=nil info.isInDefaultPosition=false changed=true
+                        end
+                        break
+                    end
                 end
-                local targetX=edge+(alignRight and -w/2 or w/2)
-                correct(Enum.EditModeSystem.ActionBar,spec[1],buttons,targetX,bottom+h/2)
             end
         end
         correct(Enum.EditModeSystem.Minimap, nil, { Minimap },

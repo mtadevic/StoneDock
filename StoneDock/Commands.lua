@@ -88,7 +88,7 @@ function SD:BuildReport()
     end
     lines[#lines+1]=""
     lines[#lines+1]="Native frame geometry:"
-    for _, name in ipairs({ "MainActionBar", "MultiBarBottomLeft", "MultiBarBottomRight", "MultiBarRight", "MinimapCluster", "PlayerFrame", "TargetFrame", "ChatFrame1", "MicroMenu", "MicroMenuContainer", "BagsBar", "CompactPartyFrame", "CompactRaidFrameContainer" }) do
+    for _, name in ipairs({ "MainActionBar", "MultiBarBottomLeft", "MultiBarBottomRight", "MultiBarRight", "StanceBar", "PetActionBar", "PossessActionBar", "MinimapCluster", "PlayerFrame", "TargetFrame", "ChatFrame1", "MicroMenu", "MicroMenuContainer", "BagsBar", "CompactPartyFrame", "CompactRaidFrameContainer" }) do
         local f = _G[name]
         if f then
             local point, relative, relativePoint, x, y = f:GetPoint(1)
