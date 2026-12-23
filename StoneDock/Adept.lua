@@ -14,7 +14,7 @@ function SD:GetAdeptGeometry(width, height, rise)
             icons=12, rows=2, iconSize=size, iconPadding=2}
     end
     return {
-        variant="adept", revision=15, width=width, height=height, scale=scale,
+        variant="adept", revision=16, width=width, height=height, scale=scale,
         density=rise, screenHeight=screenHeight,
         base=box(0,0,1920,132), left=box(0,0,350,132), right=box(1300,0,620,132),
         leftWell=box(640,12,310,72), rightWell=box(970,12,310,72),

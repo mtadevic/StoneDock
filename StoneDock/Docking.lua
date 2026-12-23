@@ -165,15 +165,24 @@ function SD:PrecisionAlign(bagsOnly)
         end
     end
     if not bagsOnly then
-        local nativeBars = { MainActionBar, MultiBarBottomLeft, MultiBarBottomRight, MultiBarRight, MultiBarLeft }
-        for n, spec in ipairs(g.bars) do
-            local bar, buttons = nativeBars[n], {}
-            if bar and bar.actionButtons then
-                for i = 1, spec.icons or 12 do
-                    if bar.actionButtons[i] then table.insert(buttons, bar.actionButtons[i]) end
+        -- Primary banks have explicit dashboard destinations. Never accumulate
+        -- corrections from stale native geometry while a saved layout applies.
+        for _,spec in ipairs(g.bars) do
+            for _,info in ipairs(layout.systems) do
+                if info.system==Enum.EditModeSystem.ActionBar and info.systemIndex==spec.index then
+                    local anchor={point="CENTER",relativeTo="UIParent",relativePoint="BOTTOMLEFT",
+                        offsetX=spec.x*g.scale,offsetY=spec.y*g.scale}
+                    local previous=info.anchorInfo or {}
+                    if previous.point~=anchor.point or previous.relativeTo~=anchor.relativeTo
+                        or previous.relativePoint~=anchor.relativePoint or info.anchorInfo2 or info.isInDefaultPosition
+                        or math.abs((previous.offsetX or 0)-anchor.offsetX)>.25
+                        or math.abs((previous.offsetY or 0)-anchor.offsetY)>.25 then
+                        info.anchorInfo=anchor info.anchorInfo2=nil info.isInDefaultPosition=false
+                        changed=true
+                    end
+                    break
                 end
-            elseif bar then table.insert(buttons, bar) end
-            correct(Enum.EditModeSystem.ActionBar, spec.index, buttons, spec.x * g.scale, spec.y * g.scale)
+            end
         end
         -- Native auxiliary frames have invisible padding; align visible icons.
         for _,spec in ipairs({
