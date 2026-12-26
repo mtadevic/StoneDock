@@ -241,10 +241,8 @@ function SD:CreateAdeptJourneyTabs(f)
     f.expeditionView=view
     view:SetAllPoints()
     view:EnableMouse(false)
-    f.expeditionTitle=label(view,"",1522,-37,11)
-    f.expeditionDetail=label(view,"",1522,-54,10)
-    f.expeditionCount=label(view,"",1522,-69,10)
-    for _,text in ipairs({f.expeditionTitle,f.expeditionDetail,f.expeditionCount}) do text:SetWidth(164) end
+    f.expeditionCount=label(view,"",1522,-121,10)
+    f.expeditionCount:SetWidth(164)
     local function control(caption,action)
         local button=CreateFrame("Button",nil,view)
         button.label=button:CreateFontString(nil,"OVERLAY")
@@ -261,12 +259,35 @@ function SD:CreateAdeptJourneyTabs(f)
         end)
         return button
     end
-    f.expeditionConfigure=control("Setup",function() SD:OpenSettingsTab("gathering") end)
+    local function fields()return SD:GetExpeditionSetupFields()end
+    local function choose(field,value)
+        if SD:IsBusy() then return end
+        SD:SetPreferenceValue("gathering",field,value)
+        SD:RefreshAdeptJourney()
+    end
+    f.expeditionActivity=SD:SettingsDropdown(view,"Activity",function()local activity=fields() return activity.choices end,
+        function()local activity=fields() return SD:PreferenceValue("gathering",activity)end,
+        function(value)
+            local activity=fields() choose(activity,value)
+            -- A resource from another activity must not leak into the new one.
+            local _,resource=fields()
+            if resource.kind~="multi" then choose(resource,resource.read()) end
+        end,CreateFrame)
+    f.expeditionItems=SD:SettingsDropdown(view,"Resource",function()local _,resource=fields()return resource.choices end,
+        function()local _,resource=fields()return SD:PreferenceValue("gathering",resource)end,
+        function(value)local _,resource=fields()choose(resource,value)end,CreateFrame,
+        function()local _,resource=fields()return resource.kind=="multi"end)
+    f.expeditionZone=SD:SettingsDropdown(view,"Zone",function()return SD:GetExpeditionZoneSetup().choices end,
+        function()local _,_,zone=fields()return SD:PreferenceValue("gathering",zone)end,
+        function(value)local _,_,zone=fields()choose(zone,value)end,CreateFrame)
     f.expeditionStartStop=control("Start",function()
         if SD.gathering and SD.gathering.active then
             SD.fishingAutoPaused=true
             SD:StopGathering()
-        else SD:StartConfiguredExpedition() end
+        else
+            SD:SetPreferenceValue("gathering",{key="gatheringEnabled"},true)
+            SD:StartConfiguredExpedition()
+        end
     end)
     f.expeditionNext=control("Next stop",function()
         if SD.oreRoute then SD:AdvanceOreRoute()
@@ -287,12 +308,13 @@ function SD:RefreshAdeptJourney()
     f.expeditionView:SetShown(not journey)
     if journey then return end
     local info=self:GetExpeditionDetails()
-    f.expeditionTitle:SetText(info.active and info.title or "No expedition")
-    f.expeditionDetail:SetText(info.active and info.detail or "Choose an activity in Setup")
+    f.expeditionActivity:RefreshCaption()
+    f.expeditionItems:RefreshChoices()
+    f.expeditionZone:RefreshChoices()
     f.expeditionCount:SetText(info.active and info.count or "")
     f.expeditionStartStop.label:SetText(info.active and "End" or "Start")
     local enabled=not self:IsBusy()
-    for _,button in ipairs({f.expeditionConfigure,f.expeditionStartStop,f.expeditionNext}) do
+    for _,button in ipairs({f.expeditionActivity,f.expeditionItems,f.expeditionZone,f.expeditionStartStop,f.expeditionNext}) do
         button:SetEnabled(enabled)
         button:SetAlpha(enabled and 1 or .45)
     end
@@ -519,10 +541,15 @@ function SD:RefreshAdeptArt(g)
     f.journeyAction:ClearAllPoints()
     f.journeyAction:SetPoint("TOPLEFT",f.details,"TOPLEFT",1522,-34*g.density)
     f.journeyAction:SetHeight(64*g.density)
-    for i,button in ipairs({f.expeditionConfigure,f.expeditionStartStop,f.expeditionNext}) do
+    for i,dropdown in ipairs({f.expeditionActivity,f.expeditionItems,f.expeditionZone}) do
+        dropdown:ClearAllPoints()
+        dropdown:SetPoint("TOPLEFT",f.expeditionView,"TOPLEFT",1522,-(33+(i-1)*23)*g.density)
+        dropdown:SetSize(164,22*g.density)
+    end
+    for i,button in ipairs({f.expeditionStartStop,f.expeditionNext}) do
         button:ClearAllPoints()
-        button:SetPoint("TOPLEFT",f.expeditionView,"TOPLEFT",1522+(i==2 and 84 or 0),-(i==3 and 111 or 88)*g.density)
-        button:SetSize(i==3 and 164 or 80,18*g.density)
+        button:SetPoint("TOPLEFT",f.expeditionView,"TOPLEFT",1522+(i-1)*84,-102*g.density)
+        button:SetSize(80,18*g.density)
     end
     for _,spec in ipairs(self.adeptRuleLines or {}) do
         spec.texture:ClearAllPoints()

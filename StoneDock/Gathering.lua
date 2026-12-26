@@ -174,7 +174,7 @@ local function recordOre(id, location)
     for _, point in ipairs(points) do
         if distance(location, point) < 0.25^2 then return end
     end
-    if #points < 200 then points[#points+1] = location end
+    if #points < 200 then points[#points+1] = location SD.expeditionZoneSetup=nil end
 end
 
 local function worldPosition(point)
@@ -225,7 +225,7 @@ function SD:SuggestOreZone(id, here)
     return info and info.name or fallback[result.map], best ~= nil
 end
 
-function SD:StartOreRoute(id)
+function SD:StartOreRoute(id, selectedMap)
     if not ores[id] then return end
     if self:IsBusy() or not self.db.gatheringEnabled then
         SD.Print("Enable Gathering and start the loop outside combat and Edit Mode.")
@@ -235,7 +235,17 @@ function SD:StartOreRoute(id)
     if not here then SD.Print("Your current zone coordinates are unavailable.") return end
     local _, _, _, interface = GetBuildInfo()
     local zones = interface == 16001 and self.foreverFishZones[id]
+    if selectedMap and selectedMap~=here.map then
+        local info=C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(selectedMap)
+        here={map=selectedMap,x=50,y=50,name=info and info.name or tostring(selectedMap)}
+    end
     if zones then
+        if selectedMap then
+            local selected
+            for _,zone in ipairs(zones) do if zone[1]==selectedMap then selected=zone break end end
+            if not selected then SD.Print("No reported catch locations for that resource in the selected zone.") return false end
+            zones={selected}
+        end
         local continent, origin = worldPosition(here)
         local best, bestDistance
         for _, zone in ipairs(zones) do
@@ -274,7 +284,7 @@ function SD:StartOreRoute(id)
         end
     end
     if #remaining < (fishIDs[id] and 1 or 3) then
-        local zone = self:SuggestOreZone(id, here)
+        local zone = not selectedMap and self:SuggestOreZone(id, here)
         if zone then
             if self:StartGathering(fishIDs[id] and "fishing" or "materials") then
                 self.gathering.targetID, self.gathering.destination = id, zone
@@ -624,47 +634,28 @@ function SD:StartConfiguredExpedition()
     if not choices or not choices[1] then self:OpenSettingsTab("gathering") return end
     local resource=self.db.gatheringResource
     for _,item in ipairs(choices) do
-        if item[1]==resource then return self:StartOreRoute(resource) end
+        if item[1]==resource then return self:StartOreRoute(resource,self:GetConfiguredExpeditionZone()) end
     end
-    return self:StartOreRoute(choices[1][1])
+    return self:StartOreRoute(choices[1][1],self:GetConfiguredExpeditionZone())
 end
 
 function SD:BuildGatheringPanel()
-    local modeField={key="gatheringMode",label="Activity",kind="select",rebuild=true,
-        choices={{"materials","Gather materials"},{"fishing","Fish with equipped pole"},{"ore","Find ore"},{"herb","Find herbs"},{"fish","Find fish"},{"pool","Find fishing pools"}},
-        read=function() return SD.db.gatheringMode or "materials" end}
-    local mode=self:PreferenceValue("gathering",modeField)
+    local modeField,resourceField,zoneField=self:GetExpeditionSetupFields()
+    local draft=self:GetPreferenceDraft("gathering")
+    if resourceField.kind~="multi" and draft.values.gatheringResource~=nil then
+        local valid
+        for _,choice in ipairs(resourceField.choices) do if choice[1]==draft.values.gatheringResource then valid=true break end end
+        if not valid then draft.values.gatheringResource=nil end
+    end
     local setup={
         {key="gatheringEnabled",label="Enable Gathering & fishing",kind="check"},
-        modeField,
+        modeField,resourceField,
     }
-    local choices=options[mode]
-    if mode=="ore" then
-        local itemChoices={}
-        for _,item in ipairs(self.miningItems) do itemChoices[#itemChoices+1]={item[1],item[2]} end
-        setup[#setup+1]={key="gatheringOreItems",label="Ore items",kind="multi",choices=itemChoices,
-            read=function()return SD:GetMiningSelection()end}
-        setup[#setup+1]={key="gatheringZone",label="Zone",kind="select",choices=self:GetMiningZoneChoices(),
-            read=function()return SD.db.gatheringZone or 0 end}
-    elseif choices then
-        local resourceField={key="gatheringResource",label="Resource",kind="select",choices=choices,
-            read=function()
-                local id=SD.db.gatheringResource
-                for _, item in ipairs(choices) do if item[1]==id then return id end end
-                return choices[1][1]
-            end}
-        local draft=self:GetPreferenceDraft("gathering")
-        local current=draft.values.gatheringResource
-        if current then
-            local valid
-            for _, item in ipairs(choices) do if item[1]==current then valid=true break end end
-            if not valid then draft.values.gatheringResource=nil end
-        end
-        setup[#setup+1]=resourceField
-    end
+    zoneField.choices=self:GetExpeditionZoneSetup().choices
+    setup[#setup+1]=zoneField
     local keys={{"","Interact key only"}}
     for index=1,12 do keys[#keys+1]={"F"..index,"F"..index} end
-    local definition={title="Gathering & expeditions",description="Choose ore items and a zone, then Start. Starting applies your expedition choices.",top=-285,sections={
+    local definition={title="Gathering & expeditions",description="Choose an activity and resource. Auto selects the zone with the most known locations; override it if needed, then Start.",top=-285,sections={
         {title="Expedition setup",controls=setup},
         {title="Fishing controls",controls={{key="gatheringKey",label="Additional fishing key",kind="select",choices=keys,
             read=function() return SD.db.gatheringKey or "" end},

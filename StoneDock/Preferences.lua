@@ -185,8 +185,14 @@ end
 function SD:SettingsDropdown(parent, label, choices, value, choose, create, multi)
     local dropdown = create("DropdownButton",nil,parent,"WowStyle1DropdownTemplate")
     dropdown:SetSize(300,30)
+    local choiceSource=choices
+    local function refreshChoices()
+        choices=type(choiceSource)=="function" and choiceSource() or choiceSource
+    end
+    refreshChoices()
+    local function multiple()return type(multi)=="function" and multi() or multi==true end
     local function caption()
-        if multi then
+        if multiple() then
             local selected=value() or {} local count,last=0
             for _,choice in ipairs(choices) do if selected[choice[1]] then count=count+1 last=choice[2] end end
             return count==1 and last or (count.." items selected")
@@ -198,12 +204,15 @@ function SD:SettingsDropdown(parent, label, choices, value, choose, create, mult
     local function update()
         if dropdown.SetDefaultText then dropdown:SetDefaultText(caption()) end
     end
+    dropdown.RefreshCaption=update
+    dropdown.RefreshChoices=function()refreshChoices() update()end
     update()
     if dropdown.SetupMenu then
         dropdown:SetupMenu(function(_,root)
+            refreshChoices()
             if root.SetScrollMode then root:SetScrollMode(320) end
             for _, choice in ipairs(choices) do
-                if multi then
+                if multiple() then
                     root:CreateCheckbox(choice[2],function()return (value() or {})[choice[1]]==true end,function()
                         local selected=SD.Copy(value() or {})
                         selected[choice[1]]=not selected[choice[1]] or nil

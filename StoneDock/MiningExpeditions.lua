@@ -90,8 +90,8 @@ function SD:StartMiningExpedition()
     if #ids==0 then SD.Print("Select at least one ore item.") return false end
     local here=self:GetCurrentLocation()
     if not here then SD.Print("Your current zone coordinates are unavailable.") return false end
-    local map=self.db.gatheringZone
-    if not map or map==0 then map=here.map end
+    local map=self:GetConfiguredExpeditionZone()
+    if not map then SD.Print("No matching locations are known. Choose a zone to record finds.") return false end
     local zones=self:GetMiningZoneChoices()
     local destination=here.map==map and here.name or nil
     for _,zone in ipairs(zones) do if zone[1]==map then destination=zone[2] end end
@@ -119,4 +119,88 @@ function SD:StartMiningExpedition()
     end
     self:UpdateInfo() self:RefreshExpeditionStatus()
     return true
+end
+
+-- Shared by the viewport controls and the full settings page. Recommendations
+-- use available locations, not assumptions about yields or unrecorded spawns.
+function SD:GetExpeditionSetupFields()
+    self.expeditionSetupFields=self.expeditionSetupFields or {}
+    local activity=self.expeditionActivityField or {key="gatheringMode",kind="select",label="Activity",rebuild=true,
+        choices={{"materials","Gather materials"},{"fishing","Fish with equipped pole"},{"ore","Find ore"},{"herb","Find herbs"},{"fish","Find fish"},{"pool","Find fishing pools"}},
+        read=function()return SD.db.gatheringMode or "materials" end}
+    self.expeditionActivityField=activity
+    local mode=self:PreferenceValue("gathering",activity)
+    local cached=self.expeditionSetupFields[mode]
+    if cached then return activity,cached.resource,cached.zone end
+    local resource
+    if mode=="ore" then
+        local choices={}
+        for _,item in ipairs(self.miningItems) do choices[#choices+1]={item[1],item[2]} end
+        resource={key="gatheringOreItems",kind="multi",label="Resource",choices=choices,read=function()return SD:GetMiningSelection()end}
+    else
+        local choices=self.foreverGatheringOptions[mode] or {{0,"All materials"}}
+        if mode=="fishing" then choices={{0,"Equipped fishing pole"}} end
+        resource={key="gatheringResource",kind="select",label="Resource",choices=choices,read=function()
+            local id=SD.db.gatheringResource
+            for _,choice in ipairs(choices) do if choice[1]==id then return id end end
+            return choices[1][1]
+        end}
+    end
+    resource.rebuild=true
+    local zone={key="gatheringZone",kind="select",label="Zone",read=function()return SD.db.gatheringZone or 0 end}
+    self.expeditionSetupFields[mode]={resource=resource,zone=zone}
+    return activity,resource,zone
+end
+
+function SD:GetExpeditionZoneSetup(force)
+    local activity,resource=self:GetExpeditionSetupFields()
+    local mode=self:PreferenceValue("gathering",activity)
+    local value=self:PreferenceValue("gathering",resource)
+    if resource.kind~="multi" then
+        local valid=false
+        for _,choice in ipairs(resource.choices) do if choice[1]==value then valid=true break end end
+        if not valid then value=resource.choices[1][1] end
+    end
+    local here=self:GetCurrentLocation()
+    local signature=mode..":"..tostring(here and here.map)
+    if type(value)=="table" then
+        for _,item in ipairs(self.miningItems) do if value[item[1]] then signature=signature..":"..item[1] end end
+    else signature=signature..":"..tostring(value) end
+    if not force and self.expeditionZoneSetup and self.expeditionZoneSetup.signature==signature then return self.expeditionZoneSetup end
+    local zones=self:GetMiningZoneChoices()
+    local known={}
+    for _,zone in ipairs(zones) do known[zone[1]]=true end
+    for _,zone in ipairs((self.foreverFishZones or {})[value] or {}) do
+        if zone[1] and not known[zone[1]] then zones[#zones+1]={zone[1],zone[2]} known[zone[1]]=true end
+    end
+    local best,bestCount,bestName=nil,0,nil
+    if mode=="materials" or mode=="fishing" then
+        best=here and here.map bestName=here and here.name
+    else
+        for _,zone in ipairs(zones) do
+            local map=zone[1]
+            if map~=0 then
+                local count=0
+                if mode=="ore" then count=#self:GetMiningPoints(value,map)
+                else
+                    count=#((StoneDockCharDB.oreNodes or {})[map..":"..value] or {})
+                    count=count+#((self.foreverOreNodes or {})[map..":"..value] or {})/2
+                    for _,catchZone in ipairs((self.foreverFishZones or {})[value] or {}) do if catchZone[1]==map then count=math.max(count,1) end end
+                end
+                if count>bestCount or (count>0 and count==bestCount and (map==(here and here.map) or (best~=(here and here.map) and map<(best or math.huge)))) then
+                    best,bestCount,bestName=map,count,zone[2]
+                end
+            end
+        end
+    end
+    zones[1]={0,bestName and ("Auto: "..bestName) or "Auto: no known locations"}
+    local result={signature=signature,choices=zones,map=best,name=bestName,count=bestCount}
+    self.expeditionZoneSetup=result
+    return result
+end
+
+function SD:GetConfiguredExpeditionZone()
+    local chosen=self.db.gatheringZone
+    if chosen and chosen~=0 then return chosen end
+    return self:GetExpeditionZoneSetup().map
 end
