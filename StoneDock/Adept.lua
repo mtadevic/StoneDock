@@ -289,7 +289,8 @@ function SD:CreateAdeptJourneyTabs(f)
             SD:StartConfiguredExpedition()
         end
     end)
-    f.expeditionNext=control("Next stop",function()
+    f.expeditionReverse=control("Reverse",function() SD:ReverseExpeditionRoute() end)
+    f.expeditionNext=control("Next",function()
         if SD.oreRoute then SD:AdvanceOreRoute()
         elseif SD.gathering and SD.gathering.targetID then SD:StartOreRoute(SD.gathering.targetID) end
     end)
@@ -314,11 +315,13 @@ function SD:RefreshAdeptJourney()
     f.expeditionCount:SetText(info.active and info.count or "")
     f.expeditionStartStop.label:SetText(info.active and "End" or "Start")
     local enabled=not self:IsBusy()
-    for _,button in ipairs({f.expeditionActivity,f.expeditionItems,f.expeditionZone,f.expeditionStartStop,f.expeditionNext}) do
+    for _,button in ipairs({f.expeditionActivity,f.expeditionItems,f.expeditionZone,f.expeditionStartStop,f.expeditionReverse,f.expeditionNext}) do
         button:SetEnabled(enabled)
         button:SetAlpha(enabled and 1 or .45)
     end
-    f.expeditionNext:SetShown(not not (info.active and (self.oreRoute or self.gathering.targetID)))
+    f.expeditionReverse:SetShown(not not (info.active and self.oreRoute and #self.oreRoute.points>1))
+    f.expeditionReverse.label:SetText(self.oreRoute and self.oreRoute.direction==-1 and "Forward" or "Reverse")
+    f.expeditionNext:SetShown(not not (info.active and self.oreRoute))
 end
 
 function SD:CreateAdeptCompanyTabs(f)
@@ -546,10 +549,10 @@ function SD:RefreshAdeptArt(g)
         dropdown:SetPoint("TOPLEFT",f.expeditionView,"TOPLEFT",1522,-(33+(i-1)*23)*g.density)
         dropdown:SetSize(164,22*g.density)
     end
-    for i,button in ipairs({f.expeditionStartStop,f.expeditionNext}) do
+    for i,button in ipairs({f.expeditionStartStop,f.expeditionReverse,f.expeditionNext}) do
         button:ClearAllPoints()
-        button:SetPoint("TOPLEFT",f.expeditionView,"TOPLEFT",1522+(i-1)*84,-102*g.density)
-        button:SetSize(80,18*g.density)
+        button:SetPoint("TOPLEFT",f.expeditionView,"TOPLEFT",1522+({0,52,116})[i],-102*g.density)
+        button:SetSize(i==2 and 60 or 48,18*g.density)
     end
     for _,spec in ipairs(self.adeptRuleLines or {}) do
         spec.texture:ClearAllPoints()

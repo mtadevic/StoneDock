@@ -89,7 +89,7 @@ function SD:DiscardPreferences(key)
     if self.preferenceDrafts then self.preferenceDrafts[key]=nil end
     self:OpenSettingsTab(key)
 end
-function SD:ApplyPreferences(key)
+function SD:ApplyPreferences(key, quiet)
     local busy, why = self:IsBusy()
     if busy then SD.Print(why) return false end
     local draft = self.preferenceDrafts and self.preferenceDrafts[key]
@@ -97,7 +97,7 @@ function SD:ApplyPreferences(key)
     if draft.profile ~= self.profileKey then
         self.preferenceDrafts[key]=nil
         SD.Print("Your specialization changed. Review this page for the current profile.")
-        self:OpenSettingsTab(key)
+        if not quiet then self:OpenSettingsTab(key) end
         return false
     end
     if key=="gathering" then
@@ -112,7 +112,7 @@ function SD:ApplyPreferences(key)
     end
     local previous = self:GetGeometry()
     local nativeBackup
-    if self:IsOurLayoutActive() then nativeBackup=self:GetFullLayouts() end
+    if key~="gathering" and self:IsOurLayoutActive() then nativeBackup=self:GetFullLayouts() end
     local itemBackup=key=="items" and {rules=SD.Copy(self.db.itemRules),pins=SD.Copy(self.db.itemOverrides),hearth=self.db.preferredHearth}
     local originals = {}
     local changed = {}
@@ -159,11 +159,16 @@ function SD:ApplyPreferences(key)
             if rules and rules[self.db.preferredHearth]==false then self.db.preferredHearth=nil end
             self:ScanConsumables() self:ScanHearthstones()
         end
-        self:RefreshPanels()
-        self:RefreshHUD()
-        self:RefreshFading()
-        self:RefreshUnitTrim()
-        self:RefreshUtilityButtons(true)
+        if key=="gathering" then
+            self:UpdateInfo()
+            self:RefreshExpeditionStatus()
+        else
+            self:RefreshPanels()
+            self:RefreshHUD()
+            self:RefreshFading()
+            self:RefreshUnitTrim()
+            self:RefreshUtilityButtons(true)
+        end
     end)
     if not ok then
         self.layoutName=oldLayoutName
@@ -178,7 +183,8 @@ function SD:ApplyPreferences(key)
         return false
     end
     self.preferenceDrafts[key] = nil
-    self:OpenSettingsTab(key)
+    self:RefreshSettingsFooter()
+    if not quiet then self:OpenSettingsTab(key) end
     return true
 end
 

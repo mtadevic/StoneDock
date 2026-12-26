@@ -30,7 +30,7 @@ local function turn(dx,dy,x,y)
     local denominator=(dx*dx+dy*dy)^.5*(x*x+y*y)^.5
     return denominator>0 and 1-math.max(-1,math.min(1,(dx*x+dy*y)/denominator)) or 0
 end
-function SD:PlanGatheringRoute(points,origin)
+function SD:PlanGatheringRoute(points,origin,options)
     local sx,sy,yards=scale(origin.map)
     local radius=yards and 125 or .75
     local sorted={}
@@ -39,6 +39,9 @@ function SD:PlanGatheringRoute(points,origin)
     local clusters,buckets={},{}
     -- Fixed seed radius prevents a long chain of neighboring spawns merging
     -- into one zone-wide hotspot. The waypoint is their arithmetic center.
+    if options and options.exactNodes then
+        for _,p in ipairs(sorted) do clusters[#clusters+1]={map=p.map,x=p.x,y=p.y,count=1} end
+    else
     for _,p in ipairs(sorted) do
         local best,nearest
         local cellX,cellY=math.floor(p.x*sx/radius),math.floor(p.y*sy/radius)
@@ -56,6 +59,7 @@ function SD:PlanGatheringRoute(points,origin)
             local key=cellX..":"..cellY buckets[key]=buckets[key] or {} buckets[key][#buckets[key]+1]=c
         end
     end
+    end
     table.sort(clusters,function(a,b)
         local da,db=length(a,origin,sx,sy),length(b,origin,sx,sy)
         if da==db then return a.x==b.x and a.y<b.y or a.x<b.x end return da<db
@@ -71,7 +75,7 @@ function SD:PlanGatheringRoute(points,origin)
         local best,score=1,nil
         for i,p in ipairs(remaining) do
             local x,y=(p.x-here.x)*sx,(p.y-here.y)*sy
-            local cost=(x*x+y*y)^.5*(1+1.25*turn(dx,dy,x,y))
+            local cost=(x*x+y*y)^.5*(1+((options and options.nearestFirst and #route==0) and 0 or 1.25*turn(dx,dy,x,y)))
             if not score or cost<score then best,score=i,cost end
         end
         local p=table.remove(remaining,best)
@@ -105,4 +109,42 @@ function SD:PlanGatheringRoute(points,origin)
     end
     for _,p in ipairs(route) do p.seed=nil end
     return route,yards
+end
+
+-- Reverse traversal without moving the current destination or mutating source data.
+function SD:GetOreRouteNextIndex(route,index)
+    return ((index or route.index)-1+(route.direction or 1)) % #route.points+1
+end
+
+function SD:ReverseExpeditionRoute()
+    local route=self.oreRoute
+    if self:IsBusy() or not route or #route.points<2 then return false end
+    route.direction=-(route.direction or 1)
+    self:UpdateInfo()
+    self:RefreshExpeditionStatus()
+    return true
+end
+
+function SD:GetGatheringRouteOrigin(points,here,map)
+    if here.map==map then return here end
+    local best,score
+    if C_Map and C_Map.GetWorldPosFromMapPos and CreateVector2D then
+        local continent,position=C_Map.GetWorldPosFromMapPos(here.map,CreateVector2D(here.x/100,here.y/100))
+        if continent and position then
+            local x,y=position:GetXY()
+            if publicNumber(x) and publicNumber(y) then
+                for _,point in ipairs(points) do
+                    local other,p=C_Map.GetWorldPosFromMapPos(point.map,CreateVector2D(point.x/100,point.y/100))
+                    if other==continent and p then
+                        local px,py=p:GetXY()
+                        if publicNumber(px) and publicNumber(py) then
+                            local d=(x-px)^2+(y-py)^2
+                            if not score or d<score then best,score=point,d end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return best and {map=map,x=best.x,y=best.y} or {map=map,x=50,y=50}
 end

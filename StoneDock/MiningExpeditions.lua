@@ -31,7 +31,9 @@ function SD:GetMiningZoneChoices()
     if here then maps[here.map]=true names[here.map]=here.name end
     for key in pairs(self.foreverOreNodes or {}) do local map=tonumber(tostring(key):match("^(%d+):")) if map then maps[map]=true end end
     for key in pairs(StoneDockCharDB.oreNodes or {}) do local map=tonumber(tostring(key):match("^(%d+):")) if map then maps[map]=true end end
-    for map in pairs(GatherMate2MineDB or {}) do if type(map)=="number" then maps[map]=true end end
+    for _,db in ipairs({GatherMate2MineDB or {},GatherMate2HerbDB or {},GatherMate2FishDB or {}}) do
+        for map in pairs(db) do if type(map)=="number" then maps[map]=true end end
+    end
     for map in pairs(names) do maps[map]=true end
     local choices={}
     for map in pairs(maps) do
@@ -48,7 +50,7 @@ function SD:GetMiningPoints(selection,map)
     local points,seen,nodeIDs={}, {}, {}
     local sources={recorded=0,reference=0,gathermate=0}
     local function add(x,y,source)
-        if type(x)~="number" or type(y)~="number" or x<0 or x>100 or y<0 or y>100 then return end
+        if type(x)~="number" or type(y)~="number" or x~=x or y~=y or x<0 or x>100 or y<0 or y>100 then return end
         local key=string.format("%.2f:%.2f",x,y)
         if seen[key] then return end
         seen[key]=true points[#points+1]={map=map,x=x,y=y}
@@ -70,7 +72,7 @@ function SD:GetMiningPoints(selection,map)
         -- One read-only scan when starting a route; no database copy or polling.
         local ok,err=pcall(function()
             for coord,node in gm:GetNodesForZone(map,"Mining",true) do
-                if nodeIDs[node] then local x,y=gm:DecodeLoc(coord) add(x*100,y*100,"gathermate") end
+                if nodeIDs[node] then local x,y=gm:DecodeLoc(coord) if type(x)=="number" and type(y)=="number" then add(x*100,y*100,"gathermate") end end
             end
         end)
         if not ok then self:ReportError("Read GatherMate mining nodes",err) end
@@ -104,18 +106,18 @@ function SD:StartMiningExpedition()
     self:StopOreRoute()
     state.targetID=ids[1] state.targetIDs=selection state.targetLabel=table.concat(names,", ") state.destination=destination
     self.miningRouteSources=sources
-    if #points>=3 then
-        local origin=here.map==map and here or {map=map,x=50,y=50}
-        local centers,measured=self:PlanGatheringRoute(points,origin)
+    if #points>0 then
+        local origin=self:GetGatheringRouteOrigin(points,here,map)
+        local centers,measured=self:PlanGatheringRoute(points,origin,{exactNodes=true,nearestFirst=true})
         if #centers>0 then
-            self.oreRoute={id=ids[1],ids=selection,label=state.targetLabel,index=0,points=centers,arrivalRadius=100}
+            self.oreRoute={id=ids[1],ids=selection,label=state.targetLabel,index=0,points=centers,arrivalRadius=10,activity="ore"}
             if self:AdvanceOreRoute() then
                 if not self.oreRouteTicker then self.oreRouteTicker=C_Timer.NewTicker(.5,function()SD:CheckOreRouteArrival()end) end
                 if not measured then SD.Print("Map scale is unavailable; use Next to advance the route.") end
-            else self.oreRoute=nil end
+            else self.oreRoute=nil SD.Print("Could not set the expedition waypoint.") return false end
         end
     else
-        SD.Print(destination..": fewer than three matching locations. Recording finds; start again after more nodes are recorded.")
+        SD.Print(destination..": no matching locations. Recording finds; start again after nodes are recorded.")
     end
     self:UpdateInfo() self:RefreshExpeditionStatus()
     return true
@@ -183,8 +185,7 @@ function SD:GetExpeditionZoneSetup(force)
                 local count=0
                 if mode=="ore" then count=#self:GetMiningPoints(value,map)
                 else
-                    count=#((StoneDockCharDB.oreNodes or {})[map..":"..value] or {})
-                    count=count+#((self.foreverOreNodes or {})[map..":"..value] or {})/2
+                    count=#self:GetExpeditionPoints(mode,value,map)
                     for _,catchZone in ipairs((self.foreverFishZones or {})[value] or {}) do if catchZone[1]==map then count=math.max(count,1) end end
                 end
                 if count>bestCount or (count>0 and count==bestCount and (map==(here and here.map) or (best~=(here and here.map) and map<(best or math.huge)))) then
@@ -203,4 +204,40 @@ function SD:GetConfiguredExpeditionZone()
     local chosen=self.db.gatheringZone
     if chosen and chosen~=0 then return chosen end
     return self:GetExpeditionZoneSetup().map
+end
+
+-- GatherMate node categories describe spawns, not arbitrary fish caught in open
+-- water. Fish with no exact coordinates retain the documented-zone fallback.
+function SD:GetExpeditionPoints(activity,id,map)
+    if activity=="ore" then return self:GetMiningPoints(id,map) end
+    local points,seen={},{}
+    local function add(x,y)
+        if type(x)~="number" or type(y)~="number" or x~=x or y~=y or x<0 or x>100 or y<0 or y>100 then return end
+        local key=string.format("%.2f:%.2f",x,y)
+        if not seen[key] then seen[key]=true points[#points+1]={map=map,x=x,y=y} end
+    end
+    local key=map..":"..id
+    for _,point in ipairs((StoneDockCharDB.oreNodes or {})[key] or {}) do add(point.x,point.y) end
+    local bundled=(self.foreverOreNodes or {})[key] or {}
+    for i=1,#bundled,2 do add(bundled[i],bundled[i+1]) end
+    local gm=GatherMate2
+    local kind=activity=="herb" and "Herb Gathering" or activity=="pool" and "Fishing"
+    if kind and gm and type(gm.GetNodesForZone)=="function" and type(gm.DecodeLoc)=="function" and type(gm.GetIDForNode)=="function" then
+        local ok,err=pcall(function()
+            local nodeID
+            for _,choice in ipairs((self.foreverGatheringOptions or {})[activity] or {}) do
+                if choice[1]==id then nodeID=gm:GetIDForNode(kind,choice[2]) break end
+            end
+            if nodeID then
+                for coord,node in gm:GetNodesForZone(map,kind,true) do
+                    if node==nodeID then
+                        local x,y=gm:DecodeLoc(coord)
+                        if type(x)=="number" and type(y)=="number" then add(x*100,y*100) end
+                    end
+                end
+            end
+        end)
+        if not ok then self:ReportError("Read GatherMate expedition nodes",err) end
+    end
+    return points
 end

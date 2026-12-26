@@ -225,7 +225,7 @@ function SD:SuggestOreZone(id, here)
     return info and info.name or fallback[result.map], best ~= nil
 end
 
-function SD:StartOreRoute(id, selectedMap)
+function SD:StartOreRoute(id, selectedMap, activity)
     if not ores[id] then return end
     if self:IsBusy() or not self.db.gatheringEnabled then
         SD.Print("Enable Gathering and start the loop outside combat and Edit Mode.")
@@ -233,13 +233,15 @@ function SD:StartOreRoute(id, selectedMap)
     end
     local here = self:GetCurrentLocation()
     if not here then SD.Print("Your current zone coordinates are unavailable.") return end
+    local playerLocation=here
     local _, _, _, interface = GetBuildInfo()
     local zones = interface == 16001 and self.foreverFishZones[id]
     if selectedMap and selectedMap~=here.map then
         local info=C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(selectedMap)
         here={map=selectedMap,x=50,y=50,name=info and info.name or tostring(selectedMap)}
     end
-    if zones then
+    local exactPoints=activity and self:GetExpeditionPoints(activity,id,here.map)
+    if zones and not (exactPoints and #exactPoints>0) then
         if selectedMap then
             local selected
             for _,zone in ipairs(zones) do if zone[1]==selectedMap then selected=zone break end end
@@ -271,9 +273,9 @@ function SD:StartOreRoute(id, selectedMap)
     local destination = here.name
     local key = here.map .. ":" .. id
     local saved = StoneDockCharDB.oreNodes
-    local remaining = {unpack(saved and saved[key] or {})}
+    local remaining = exactPoints or {unpack(saved and saved[key] or {})}
     local reference = interface == 16001 and self.foreverOreNodes[key]
-    if reference then
+    if reference and not exactPoints then
         for i = 1, #reference, 2 do
             local point = {map=here.map, x=reference[i], y=reference[i+1]}
             local duplicate
@@ -283,7 +285,7 @@ function SD:StartOreRoute(id, selectedMap)
             if not duplicate then remaining[#remaining+1] = point end
         end
     end
-    if #remaining < (fishIDs[id] and 1 or 3) then
+    if #remaining < ((activity or fishIDs[id]) and 1 or 3) then
         local zone = not selectedMap and self:SuggestOreZone(id, here)
         if zone then
             if self:StartGathering(fishIDs[id] and "fishing" or "materials") then
@@ -295,11 +297,11 @@ function SD:StartOreRoute(id, selectedMap)
         elseif fishIDs[id] then
             SD.Print("No nearby reported catch location is available for " .. ores[id] .. ".")
         else
-            SD.Print("This zone has fewer than three " .. ores[id] .. " locations. Record more finds to make a loop.")
+            SD.Print("Not enough " .. ores[id] .. " locations are known in this zone. Record more finds to make a loop.")
         end
         return
     end
-    if fishIDs[id] then
+    if fishIDs[id] and not activity then
         local nearest = remaining[1]
         for i = 2, #remaining do
             if distance(here, remaining[i]) < distance(here, nearest) then nearest = remaining[i] end
@@ -315,36 +317,44 @@ function SD:StartOreRoute(id, selectedMap)
         end
         return
     end
-    local centers,measured=self:PlanGatheringRoute(remaining,here)
-    local route = {id=id,index=0,points=centers,arrivalRadius=100}
+    local centers,measured=self:PlanGatheringRoute(remaining,activity and self:GetGatheringRouteOrigin(remaining,playerLocation,here.map) or here,activity and {exactNodes=true,nearestFirst=true})
+    local route = {id=id,index=0,points=centers,arrivalRadius=activity and 10 or 100,activity=activity}
     if #centers==0 then return end
-    if not measured then SD.Print("Map scale is unavailable here; exact 100-yard arrival detection cannot be used.") end
-    if not (self.gathering and self.gathering.active and self.gathering.mode == "materials") then
-        if not self:StartGathering("materials") then return end
+    if not measured then SD.Print("Map scale is unavailable here; use Next to advance the route.") end
+    local gatherMode=fishIDs[id] and "fishing" or "materials"
+    if not (self.gathering and self.gathering.active and self.gathering.mode == gatherMode) then
+        if not self:StartGathering(gatherMode) then return end
     end
     local previous = self.oreRoute
+    local state=self.gathering
+    local oldTarget,oldDestination,oldIDs,oldLabel=state.targetID,state.destination,state.targetIDs,state.targetLabel
     self.oreRoute = route
     self.gathering.targetID, self.gathering.destination = id, destination
+    self.gathering.targetIDs,self.gathering.targetLabel=nil,nil
     if not self:AdvanceOreRoute() then
         self.oreRoute = previous
+        state.targetID,state.destination,state.targetIDs,state.targetLabel=oldTarget,oldDestination,oldIDs,oldLabel
         return
     end
     if not self.oreRouteTicker then
         self.oreRouteTicker = C_Timer.NewTicker(0.5, function() SD:CheckOreRouteArrival() end)
     end
+    return true
 end
 
 function SD:AdvanceOreRoute(nextIndex)
+    if self:IsBusy() then return false end
     local route = self.oreRoute
     if not route then return false end
     local previousIndex=route.index
-    nextIndex=nextIndex or route.index % #route.points + 1
+    if #route.points==0 then return false end
+    nextIndex=nextIndex or self:GetOreRouteNextIndex(route)
     local point = route.points[nextIndex]
     if not self:SetWaypoint(point.map, point.x, point.y) then return false end
     route.index = nextIndex
     route.ownedWaypoint={map=point.map,x=point.x,y=point.y}
     route.arrived=nil
-    if previousIndex==0 then route.laps=0 elseif nextIndex<=previousIndex then route.laps=(route.laps or 0)+1 end
+    if previousIndex==0 then route.laps=0 elseif ((route.direction or 1)==1 and nextIndex<=previousIndex) or ((route.direction or 1)==-1 and nextIndex>=previousIndex) then route.laps=(route.laps or 0)+1 end
     self:UpdateInfo()
     if self.RefreshExpeditionStatus then self:RefreshExpeditionStatus() end
     return true
@@ -356,17 +366,18 @@ function SD:CheckOreRouteArrival()
     local point = route.points[route.index]
     local here = self:GetCurrentLocation()
     local yards=self:GatheringDistanceYards(here,point)
-    if yards and (yards<=100 or route.arrived) then
-        local nextIndex=route.index%#route.points+1
-        -- Skip centers already covered by the same 100-yard arrival circle.
+    local radius=route.arrivalRadius or 100
+    if yards and (yards<=radius or route.arrived) then
+        local nextIndex=self:GetOreRouteNextIndex(route)
+        -- Skip stops already covered by the same arrival circle.
         -- If the entire loop is nearby, hold instead of spinning through laps.
         for _=1,#route.points do
             local nextDistance=self:GatheringDistanceYards(here,route.points[nextIndex])
-            if not nextDistance or nextDistance>100 then
+            if not nextDistance or nextDistance>radius then
                 self:AdvanceOreRoute(nextIndex)
                 return
             end
-            nextIndex=nextIndex%#route.points+1
+            nextIndex=self:GetOreRouteNextIndex(route,nextIndex)
         end
         if not route.arrived then
             self:ClearExpeditionWaypoint(route.ownedWaypoint)
@@ -614,7 +625,12 @@ function SD:RefreshExpeditionStatus()
     view.title:SetTextColor(self:CardAccent())
     view.progress:SetColorTexture(self:CardAccent())
     view.progress:SetWidth(math.max(1,590*(info.progress or 0)))
-    if view.stop then view.stop:SetEnabled(info.active) end
+    if view.stop then view.stop:SetEnabled(info.active and not self:IsBusy()) end
+    if view.reverse then
+        view.reverse:SetEnabled(not self:IsBusy() and self.oreRoute~=nil and #self.oreRoute.points>1)
+        view.reverse:SetText(self.oreRoute and self.oreRoute.direction==-1 and "Forward route" or "Reverse route")
+    end
+    if view.next then view.next:SetEnabled(not self:IsBusy() and self.oreRoute~=nil) end
     if view.start then
         local field = self.preferenceDrafts and self.preferenceDrafts.gathering
         local current = field and field.fields.gatheringMode
@@ -625,18 +641,19 @@ end
 
 function SD:StartConfiguredExpedition()
     if self:HasPreferenceChanges("gathering") then
-        if not self:ApplyPreferences("gathering") then return false end
+        if not self:ApplyPreferences("gathering", true) then return false end
     end
+    self.expeditionZoneSetup=nil -- Explicit Start rechecks current GatherMate data.
     local activity=self.db.gatheringMode or "materials"
     if activity=="fishing" or activity=="materials" then return self:StartGathering(activity) end
     if activity=="ore" then return self:StartMiningExpedition() end
     local choices=options[activity]
-    if not choices or not choices[1] then self:OpenSettingsTab("gathering") return end
+    if not choices or not choices[1] then SD.Print("Choose a valid expedition activity.") return false end
     local resource=self.db.gatheringResource
     for _,item in ipairs(choices) do
-        if item[1]==resource then return self:StartOreRoute(resource,self:GetConfiguredExpeditionZone()) end
+        if item[1]==resource then return self:StartOreRoute(resource,self:GetConfiguredExpeditionZone(),activity) end
     end
-    return self:StartOreRoute(choices[1][1],self:GetConfiguredExpeditionZone())
+    return self:StartOreRoute(choices[1][1],self:GetConfiguredExpeditionZone(),activity)
 end
 
 function SD:BuildGatheringPanel()
@@ -687,8 +704,10 @@ function SD:BuildGatheringPanel()
         SD:StopGathering()
         SD:RefreshExpeditionStatus()
     end)
-    H.text(page,"Fishing Mode also starts when you equip a pole. Use the route card in Field Notes to skip a stop or end the expedition.",12,22,y-52,610)
-    page:SetHeight(-y+115)
+    card.reverse=H.button(page,"Reverse route",22,y-38,300,function()SD:ReverseExpeditionRoute()end)
+    card.next=H.button(page,"Next node",338,y-38,300,function()SD:AdvanceOreRoute()end)
+    H.text(page,"Routes use recorded locations, not live spawn detection. Reverse keeps your current destination and changes the following stops.",12,22,y-86,610)
+    page:SetHeight(-y+150)
     self:RefreshExpeditionStatus()
     return page
 end
