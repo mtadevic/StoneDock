@@ -78,7 +78,7 @@ end
 function SD:SetPreferenceValue(page, field, value)
     local draft = self:GetPreferenceDraft(page)
     draft.fields[field.key] = field
-    if value == read(field) then draft.values[field.key]=nil else draft.values[field.key]=value end
+    if value == read(field) or (field.kind=="multi" and SD.Equal(value,read(field))) then draft.values[field.key]=nil else draft.values[field.key]=value end
     self:RefreshSettingsFooter()
 end
 function SD:HasPreferenceChanges(key)
@@ -182,10 +182,15 @@ function SD:ApplyPreferences(key)
     return true
 end
 
-function SD:SettingsDropdown(parent, label, choices, value, choose, create)
+function SD:SettingsDropdown(parent, label, choices, value, choose, create, multi)
     local dropdown = create("DropdownButton",nil,parent,"WowStyle1DropdownTemplate")
     dropdown:SetSize(300,30)
     local function caption()
+        if multi then
+            local selected=value() or {} local count,last=0
+            for _,choice in ipairs(choices) do if selected[choice[1]] then count=count+1 last=choice[2] end end
+            return count==1 and last or (count.." items selected")
+        end
         for _, choice in ipairs(choices) do if choice[1]==value() then return choice[2] end end
         local current=value()
         return current~=nil and tostring(current) or label
@@ -198,10 +203,17 @@ function SD:SettingsDropdown(parent, label, choices, value, choose, create)
         dropdown:SetupMenu(function(_,root)
             if root.SetScrollMode then root:SetScrollMode(320) end
             for _, choice in ipairs(choices) do
-                root:CreateRadio(choice[2],function() return value()==choice[1] end,function()
-                    choose(choice[1])
-                    update()
-                end)
+                if multi then
+                    root:CreateCheckbox(choice[2],function()return (value() or {})[choice[1]]==true end,function()
+                        local selected=SD.Copy(value() or {})
+                        selected[choice[1]]=not selected[choice[1]] or nil
+                        choose(selected) update()
+                    end)
+                else
+                    root:CreateRadio(choice[2],function() return value()==choice[1] end,function()
+                        choose(choice[1]) update()
+                    end)
+                end
             end
         end)
     end
@@ -232,11 +244,11 @@ function SD:BuildPreferencePage(key, definition)
                 control:SetChecked(self:PreferenceValue(key,field)==true)
                 H.text(control,field.label,13,32,-6,550)
                 control:SetScript("OnClick",function(button) SD:SetPreferenceValue(key,field,button:GetChecked()==true) end)
-            elseif field.kind=="select" then
+            elseif field.kind=="select" or field.kind=="multi" then
                 H.text(card,field.label,12,18,top-7,250)
                 control=self:SettingsDropdown(card,field.label,field.choices,
                     function() return SD:PreferenceValue(key,field) end,
-                    function(value) SD:SetPreferenceValue(key,field,value) if field.rebuild then SD:OpenSettingsTab(key) end end,create)
+                    function(value) SD:SetPreferenceValue(key,field,value) if field.rebuild then SD:OpenSettingsTab(key) end end,create,field.kind=="multi")
                 control:SetPoint("TOPLEFT",320,top)
             elseif field.kind=="range" then
                 local valueLabel=H.text(card,field.label,12,18,top-6,280)

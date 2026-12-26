@@ -420,8 +420,10 @@ local function onEvent(_, event, unit, target, spell)
         local item = state.loot and state.slots[unit]
         if not item then return end
         state.slots[unit] = nil
-        state.count = state.count + item[2]
-        state.last = item[1]
+        if not state.targetIDs or state.targetIDs[item[3]] then
+            state.count = state.count + item[2]
+            state.last = item[1]
+        end
         recordOre(item[3], state.lootLocation)
     elseif event == "LOOT_CLOSED" then
         state.loot, state.slots = nil, nil
@@ -468,7 +470,7 @@ function SD:GetGatheringNotes()
     local route = self.oreRoute
     if route and route.index > 0 then
         local point = route.points[route.index]
-        hint = string.format("%s %d/%d  |  %.1f, %.1f  |  Click for next", ores[route.id], route.index, #route.points, point.x, point.y)
+        hint = string.format("%s %d/%d  |  %.1f, %.1f  |  Click for next", route.label or ores[route.id], route.index, #route.points, point.x, point.y)
     end
     return self:GatheringSummary(), state.last and ("Last: " .. state.last) or "Waiting for your first find", hint
 end
@@ -578,7 +580,7 @@ function SD:GetExpeditionDetails()
         return {active=false, title="No expedition running", status="READY TO EXPLORE",
             detail="Choose an activity and a resource, then start your expedition.", count="Your catches and materials will appear here."}
     end
-    local resource = state.targetID and ores[state.targetID]
+    local resource = state.targetLabel or (state.targetID and ores[state.targetID])
     local location = state.destination or (GetZoneText and GetZoneText()) or "Current zone"
     local progress = route and (route.arrived and "Hotspot reached - search nearby" or string.format("Area %d of %d  /  Lap %d",route.index,#route.points,(route.laps or 0)+1))
     return {active=true,paused=state.paused,title=resource or modes[state.mode],status=state.paused and ("EXPEDITION PAUSED - "..state.paused) or "EXPEDITION ACTIVE",
@@ -613,12 +615,11 @@ end
 
 function SD:StartConfiguredExpedition()
     if self:HasPreferenceChanges("gathering") then
-        SD.Print("Apply your expedition setup first.")
-        self:OpenSettingsTab("gathering")
-        return
+        if not self:ApplyPreferences("gathering") then return false end
     end
     local activity=self.db.gatheringMode or "materials"
     if activity=="fishing" or activity=="materials" then return self:StartGathering(activity) end
+    if activity=="ore" then return self:StartMiningExpedition() end
     local choices=options[activity]
     if not choices or not choices[1] then self:OpenSettingsTab("gathering") return end
     local resource=self.db.gatheringResource
@@ -638,7 +639,14 @@ function SD:BuildGatheringPanel()
         modeField,
     }
     local choices=options[mode]
-    if choices then
+    if mode=="ore" then
+        local itemChoices={}
+        for _,item in ipairs(self.miningItems) do itemChoices[#itemChoices+1]={item[1],item[2]} end
+        setup[#setup+1]={key="gatheringOreItems",label="Ore items",kind="multi",choices=itemChoices,
+            read=function()return SD:GetMiningSelection()end}
+        setup[#setup+1]={key="gatheringZone",label="Zone",kind="select",choices=self:GetMiningZoneChoices(),
+            read=function()return SD.db.gatheringZone or 0 end}
+    elseif choices then
         local resourceField={key="gatheringResource",label="Resource",kind="select",choices=choices,
             read=function()
                 local id=SD.db.gatheringResource
@@ -656,10 +664,10 @@ function SD:BuildGatheringPanel()
     end
     local keys={{"","Interact key only"}}
     for index=1,12 do keys[#keys+1]={"F"..index,"F"..index} end
-    local definition={title="Gathering & expeditions",description="Set up an expedition below. Apply your changes before starting.",top=-285,sections={
+    local definition={title="Gathering & expeditions",description="Choose ore items and a zone, then Start. Starting applies your expedition choices.",top=-285,sections={
         {title="Expedition setup",controls=setup},
         {title="Fishing controls",controls={{key="gatheringKey",label="Additional fishing key",kind="select",choices=keys,
-            read=function() return SD.db.gatheringKey or "" end},
+            read=function() return SD.db.gatheringKey or "" end},
             {key="fishingAudioBoost",label="Boost fishing effects and mute other audio",kind="check"}}},
     }}
     local page=self:BuildPreferencePage("gathering",definition)
