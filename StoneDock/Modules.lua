@@ -38,8 +38,9 @@ function SD:SetModule(key,enabled)
     if key=="gatheringEnabled" and enabled then self:UpdatePoleFishing() end
     self:RefreshPanels()
     if key=="arrangeGroups"or key=="splitRaid"then
-        if CompactRaidFrameContainer and CompactRaidFrameContainer.TryUpdate then CompactRaidFrameContainer:TryUpdate()end
-        if CompactPartyFrame and CompactPartyFrame.UpdateLayout then CompactPartyFrame:UpdateLayout()end
+        -- Native roster/Edit Mode events own secure unit setup. Calling
+        -- TryUpdate here enters RefreshMembers from addon code and can taint
+        -- party buttons that Blizzard later updates during combat.
         self:QueueRaidSplit()
     end
     return true
