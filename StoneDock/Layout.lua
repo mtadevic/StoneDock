@@ -360,6 +360,7 @@ function SD:BuildLayout(base, geometry, dashboardOnly, previousGeometry)
     if self.ConfigureNativeParty then
         self:ConfigureNativeParty(findSystem(layout,E.UnitFrame,Enum.EditModeUnitFrameSystemIndices.Party),g)
     end
+    if self.ConfigureNativeRaid then self:ConfigureNativeRaid(findSystem(layout,E.UnitFrame,Enum.EditModeUnitFrameSystemIndices.Raid),g) end
     self:FinishAdeptLayout(layout,g,dashboardOnly,previousGeometry)
 
     return layout

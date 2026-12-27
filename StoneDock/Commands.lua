@@ -50,6 +50,7 @@ function SD:BuildReport()
     local lines = {
         "Lazai Adept " .. self.version .. " diagnostic report",
         self.GetAdeptEnemyStatus and self:GetAdeptEnemyStatus() or "Enemy panel unavailable",
+        self.GetRaidLayoutStatus and self:GetRaidLayoutStatus() or "Raid layout unavailable",
         "Character export stage: "..tostring(self.characterExportStage or "not run this session"),
         "Client: " .. tostring(version) .. " / " .. tostring(build) .. " / interface " .. tostring(interface),
         "Physical display: " .. tostring(physicalW) .. " x " .. tostring(physicalH),

@@ -102,13 +102,12 @@ function SD:ApplyUnitLayout()
             H.setting(info,S.UseHorizontalGroups,1)
         else
             local types=Enum.RaidGroupDisplayType
-            if types then H.setting(info,S.RaidGroupDisplayType,types.SeparateGroupsVertical) end
+            if types then H.setting(info,S.RaidGroupDisplayType,types.SeparateGroupsHorizontal) end
         end
         if index==U.Party then
             self:ConfigureNativeParty(info,g)
         else
-            local pos=g.raid
-            H.anchor(info,"TOPLEFT","BOTTOMLEFT",(pos.x+self.db.groupOffsetX)*g.scale,(pos.y+self.db.groupOffsetY)*g.scale)
+            self:ConfigureNativeRaid(info,g)
         end
     end
     local ok=self:Run("Apply unit layout",function() self:SaveAndRefreshLayout(full,full.activeLayout) end)
@@ -175,6 +174,21 @@ function SD:ConfigureNativeParty(info,g)
     H.setting(info,S.FrameSize,100*g.scale)
 end
 
+-- Persist the layout that Blizzard itself will rebuild on roster changes.
+-- The native container grows upward from its bottom anchor as rows are added.
+function SD:ConfigureNativeRaid(info,g)
+    if not info or not self.db.arrangeGroups or not self.db.splitRaid then return end
+    g=g or self:GetGeometry()
+    local pos=self:GetGroupRows(5,g)[1]
+    local H,S=self.UnitLayoutHelpers,Enum.EditModeUnitFrameSetting
+    H.anchor(info,"BOTTOMLEFT","BOTTOMLEFT",pos.x*g.scale,(pos.y-pos.h)*g.scale)
+    H.setting(info,S.RaidGroupDisplayType,Enum.RaidGroupDisplayType.SeparateGroupsHorizontal)
+    H.setting(info,S.DisplayBorder,0)
+    H.setting(info,S.FrameWidth,pos.w+4*pos.gap/5)
+    H.setting(info,S.FrameHeight,pos.h)
+    H.setting(info,S.FrameSize,100*g.scale)
+end
+
 local nativeGroupScales=setmetatable({}, {__mode="k"})
 local nativeGroupLayouts=setmetatable({}, {__mode="k"})
 local function rememberGroup(frame)
@@ -187,6 +201,7 @@ local function rememberGroup(frame)
     local saved=snapshot(frame)
     saved.members={}
     saved.titleAlpha=frame.title and frame.title:GetAlpha()
+    saved.titleHeight=frame.title and frame.title:GetHeight()
     for _,member in ipairs(frame.memberUnitFrames or {}) do saved.members[member]=snapshot(member) end
     nativeGroupLayouts[frame]=saved
 end
@@ -199,6 +214,7 @@ local function restoreGroup(frame,saved)
     restore(frame,saved)
     for member,state in pairs(saved.members) do restore(member,state) end
     if frame.title and saved.titleAlpha~=nil then frame.title:SetAlpha(saved.titleAlpha) end
+    if frame.title and saved.titleHeight~=nil then frame.title:SetHeight(saved.titleHeight) end
 end
 
 local function near(current, desired)
@@ -238,11 +254,39 @@ local function seat(frame,pos,g,keepNativeCells)
     end
 end
 
+local raidFlowState
+function SD:ConfigureRaidFlowSpacing(container,gap)
+    if not raidFlowState then
+        raidFlowState={frame=container,spacing=container.flowVerticalSpacing,x=container.startingSecondaryOffset,y=container.startingPrimaryOffset}
+    end
+    -- Flow groups start with a line break; cancel its leading gap so the last
+    -- row's bottom stays exactly on the native container's bottom anchor.
+    local changed=false
+    if not near(container.startingSecondaryOffset or 0,0) or not near(container.startingPrimaryOffset or 0,-gap) then
+        FlowContainer_SetStartingOffset(container,0,gap)
+        changed=true
+    end
+    if not near(container.flowVerticalSpacing or 0,gap) then
+        FlowContainer_SetVerticalSpacing(container,gap)
+        changed=true
+    end
+    return changed
+end
+
 function SD:SplitNativeRaid()
     if self.IsWorldTransitioning and self:IsWorldTransitioning() then return false end
-    if not self.db or InCombatLockdown() then return end
+    if not self.db or InCombatLockdown() then self.raidSplitDirty=true return false end
     local active=self.db.enabled and self.db.arrangeGroups and self:IsOurLayoutActive()
     if self.editing or (EditModeManagerFrame and EditModeManagerFrame:IsShown()) then return end
+    if not active or not self.db.splitRaid then
+        if raidFlowState then
+            local saved=raidFlowState
+            saved.frame.flowVerticalSpacing=saved.spacing
+            saved.frame.startingSecondaryOffset=saved.x
+            saved.frame.startingPrimaryOffset=saved.y
+            raidFlowState=nil
+        end
+    end
     if not active then
         for frame,scale in pairs(nativeGroupScales) do
             if not near(frame:GetScale(),scale) then frame:SetScale(scale) end
@@ -254,24 +298,63 @@ function SD:SplitNativeRaid()
     local g=self:GetGeometry()
     -- Party uses the same native cells in one evenly spaced five-wide row.
     if CompactPartyFrame and CompactPartyFrame:IsShown() then seat(CompactPartyFrame,self:GetGroupRows(5,g)[1],g,false) end
-    if not self.db.splitRaid then return end
+    if not self.db.splitRaid then
+        for frame,scale in pairs(nativeGroupScales) do
+            if frame~=CompactPartyFrame then
+                if not near(frame:GetScale(),scale) then frame:SetScale(scale) end
+                nativeGroupScales[frame]=nil
+                if nativeGroupLayouts[frame] then restoreGroup(frame,nativeGroupLayouts[frame]) nativeGroupLayouts[frame]=nil end
+            end
+        end
+        return
+    end
     local container=CompactRaidFrameContainer
     if not container or not container.GetGroupMode or container:GetGroupMode()~="discrete" then return end
-    local groups={}
+    -- Keep native members, group headers and FlowContainer in charge. Replacing
+    -- member anchors here was undone by Blizzard's combat roster rebuild.
+    rememberGroup(container)
+    if not nativeGroupScales[container] then nativeGroupScales[container]=container:GetScale() end
+    local pos=self:GetGroupRows(5,g)[1]
+    local factor=g.scale*UIParent:GetEffectiveScale()/container:GetEffectiveScale()
+    local point,relative,relativePoint,x,y=container:GetPoint()
+    local desiredX,desiredY=pos.x*factor,(pos.y-pos.h)*factor
+    if container:GetNumPoints()~=1 or point~="BOTTOMLEFT" or relative~=UIParent or relativePoint~="BOTTOMLEFT" or not near(x,desiredX) or not near(y,desiredY) then
+        container:ClearAllPoints()
+        container:SetPoint("BOTTOMLEFT",UIParent,"BOTTOMLEFT",desiredX,desiredY)
+    end
+    local changed,hasRaidFrames=false,false
     for i=1,8 do
         local frame=_G["CompactRaidGroup"..i]
-        if frame and frame:IsShown() then groups[#groups+1]=frame end
+        if frame and frame.title then
+            if frame:IsShown() then hasRaidFrames=true end
+            rememberGroup(frame)
+            if not nativeGroupScales[frame] then nativeGroupScales[frame]=frame:GetScale() end
+            if not near(frame.title:GetAlpha(),0) then frame.title:SetAlpha(0) end
+            if not near(frame.title:GetHeight(),0) then
+                frame.title:SetHeight(0)
+                if CompactRaidGroup_UpdateLayout then CompactRaidGroup_UpdateLayout(frame) end
+                changed=true
+            end
+        end
     end
-    if #groups==0 then return end
-    local positions=self:GetGroupRows(#groups*5)
-    for i,frame in ipairs(groups) do seat(frame,positions[i],g) end
+    if FlowContainer_SetStartingOffset and FlowContainer_SetVerticalSpacing then
+        changed=self:ConfigureRaidFlowSpacing(container,pos.gap) or changed
+    end
+    if changed then
+        if FlowContainer_DoLayout then FlowContainer_DoLayout(container) end
+        if hasRaidFrames and container.RefreshSize then container:RefreshSize() end
+    end
+    self.raidSplitDirty=nil
 end
 
 function SD:QueueRaidSplit()
+    self.raidSplitDirty=true
     if self.raidSplitPending or InCombatLockdown() then return end
     self.raidSplitPending=true
     C_Timer.After(0,function()
-        SD:Run("Split raid frames",function() SD:SplitNativeRaid() end)
+        if not InCombatLockdown() and not SD:IsWorldTransitioning() then
+            SD:Run("Split raid frames",function() SD:SplitNativeRaid() end)
+        end
         SD.raidSplitPending=nil
     end)
 end
@@ -301,3 +384,11 @@ SD:On("GROUP_ROSTER_UPDATE",function() SD:QueueRaidSplit() end)
 SD:On("PLAYER_REGEN_ENABLED",function() SD:QueueRaidSplit() end)
 SD:On("EDIT_MODE_LAYOUTS_UPDATED",function() SD:QueueRaidSplit() end)
 
+
+function SD:GetRaidLayoutStatus()
+    local container=CompactRaidFrameContainer
+    if not container then return "Raid layout: native container unavailable" end
+    local mode=container.GetGroupMode and container:GetGroupMode() or "unknown"
+    return string.format("Raid layout: mode=%s; native flow=%s; row gap=%s; deferred=%s",
+        tostring(mode),tostring(container.flowOrientation),tostring(container.flowVerticalSpacing or 0),tostring(self.raidSplitDirty==true))
+end
