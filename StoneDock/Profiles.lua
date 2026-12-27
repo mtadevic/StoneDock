@@ -79,8 +79,10 @@ function SD:ApplyProfileNative()
         self:PlaceAdeptUnitAnchors({systems=native},self:GetGeometry())
     end
     if self.db.arrangeGroups then
-        local info=self.UnitLayoutHelpers.find({systems=native},Enum.EditModeSystem.UnitFrame,Enum.EditModeUnitFrameSystemIndices.Party)
-        self:ConfigureNativeParty(info)
+        native=SD.Copy(native)
+        local H,E,U=self.UnitLayoutHelpers,Enum.EditModeSystem,Enum.EditModeUnitFrameSystemIndices
+        self:ConfigureNativeParty(H.find({systems=native},E.UnitFrame,U.Party))
+        self:ConfigureNativeRaid(H.find({systems=native},E.UnitFrame,U.Raid))
     end
     local full=self:GetFullLayouts() if not full then return false end
     local layout=full.layouts[full.activeLayout]

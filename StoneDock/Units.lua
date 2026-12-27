@@ -310,6 +310,13 @@ function SD:SplitNativeRaid()
     end
     local container=CompactRaidFrameContainer
     if not container or not container.GetGroupMode or container:GetGroupMode()~="discrete" then return end
+    -- A saved character profile may still be waiting for Blizzard's native
+    -- layout event. Do not compact titles or fit rows against a vertical layout.
+    if EditModeManagerFrame and EditModeManagerFrame.ShouldRaidFrameUseHorizontalRaidGroups
+        and not EditModeManagerFrame:ShouldRaidFrameUseHorizontalRaidGroups(Enum.EditModeUnitFrameSystemIndices.Raid) then
+        self.raidSplitDirty=true
+        return false
+    end
     -- Keep native members, group headers and FlowContainer in charge. Replacing
     -- member anchors here was undone by Blizzard's combat roster rebuild.
     rememberGroup(container)
@@ -389,6 +396,8 @@ function SD:GetRaidLayoutStatus()
     local container=CompactRaidFrameContainer
     if not container then return "Raid layout: native container unavailable" end
     local mode=container.GetGroupMode and container:GetGroupMode() or "unknown"
-    return string.format("Raid layout: mode=%s; native flow=%s; row gap=%s; deferred=%s",
-        tostring(mode),tostring(container.flowOrientation),tostring(container.flowVerticalSpacing or 0),tostring(self.raidSplitDirty==true))
+    local horizontal=EditModeManagerFrame and EditModeManagerFrame.ShouldRaidFrameUseHorizontalRaidGroups
+        and EditModeManagerFrame:ShouldRaidFrameUseHorizontalRaidGroups(Enum.EditModeUnitFrameSystemIndices.Raid)
+    return string.format("Raid layout: mode=%s; native flow=%s; horizontal cells=%s; row gap=%s; deferred=%s; profile pending=%s",
+        tostring(mode),tostring(container.flowOrientation),tostring(horizontal),tostring(container.flowVerticalSpacing or 0),tostring(self.raidSplitDirty==true),tostring(self.profileNeedsRestore==true))
 end
