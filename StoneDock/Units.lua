@@ -254,104 +254,29 @@ local function seat(frame,pos,g,keepNativeCells)
     end
 end
 
-local raidFlowState
-function SD:ConfigureRaidFlowSpacing(container,gap)
-    if not raidFlowState then
-        raidFlowState={frame=container,spacing=container.flowVerticalSpacing,x=container.startingSecondaryOffset,y=container.startingPrimaryOffset}
-    end
-    -- Flow groups start with a line break; cancel its leading gap so the last
-    -- row's bottom stays exactly on the native container's bottom anchor.
-    local changed=false
-    if not near(container.startingSecondaryOffset or 0,0) or not near(container.startingPrimaryOffset or 0,-gap) then
-        FlowContainer_SetStartingOffset(container,0,gap)
-        changed=true
-    end
-    if not near(container.flowVerticalSpacing or 0,gap) then
-        FlowContainer_SetVerticalSpacing(container,gap)
-        changed=true
-    end
-    return changed
-end
-
+-- Raid members, group headers, container size and flow tables belong entirely
+-- to Blizzard. Even out-of-combat calls into FlowContainer can mark shared
+-- layout state insecure and block its next protected combat update.
 function SD:SplitNativeRaid()
     if self.IsWorldTransitioning and self:IsWorldTransitioning() then return false end
     if not self.db or InCombatLockdown() then self.raidSplitDirty=true return false end
     local active=self.db.enabled and self.db.arrangeGroups and self:IsOurLayoutActive()
     if self.editing or (EditModeManagerFrame and EditModeManagerFrame:IsShown()) then return end
-    if not active or not self.db.splitRaid then
-        if raidFlowState then
-            local saved=raidFlowState
-            saved.frame.flowVerticalSpacing=saved.spacing
-            saved.frame.startingSecondaryOffset=saved.x
-            saved.frame.startingPrimaryOffset=saved.y
-            raidFlowState=nil
-        end
-    end
     if not active then
         for frame,scale in pairs(nativeGroupScales) do
             if not near(frame:GetScale(),scale) then frame:SetScale(scale) end
             nativeGroupScales[frame]=nil
             if nativeGroupLayouts[frame] then restoreGroup(frame,nativeGroupLayouts[frame]) nativeGroupLayouts[frame]=nil end
         end
+        self.raidSplitDirty=nil
         return
     end
-    local g=self:GetGeometry()
-    -- Party uses the same native cells in one evenly spaced five-wide row.
-    if CompactPartyFrame and CompactPartyFrame:IsShown() then seat(CompactPartyFrame,self:GetGroupRows(5,g)[1],g,false) end
-    if not self.db.splitRaid then
-        for frame,scale in pairs(nativeGroupScales) do
-            if frame~=CompactPartyFrame then
-                if not near(frame:GetScale(),scale) then frame:SetScale(scale) end
-                nativeGroupScales[frame]=nil
-                if nativeGroupLayouts[frame] then restoreGroup(frame,nativeGroupLayouts[frame]) nativeGroupLayouts[frame]=nil end
-            end
-        end
-        return
-    end
-    local container=CompactRaidFrameContainer
-    if not container or not container.GetGroupMode or container:GetGroupMode()~="discrete" then return end
-    -- A saved character profile may still be waiting for Blizzard's native
-    -- layout event. Do not compact titles or fit rows against a vertical layout.
-    if EditModeManagerFrame and EditModeManagerFrame.ShouldRaidFrameUseHorizontalRaidGroups
-        and not EditModeManagerFrame:ShouldRaidFrameUseHorizontalRaidGroups(Enum.EditModeUnitFrameSystemIndices.Raid) then
-        self.raidSplitDirty=true
-        return false
-    end
-    -- Keep native members, group headers and FlowContainer in charge. Replacing
-    -- member anchors here was undone by Blizzard's combat roster rebuild.
-    rememberGroup(container)
-    if not nativeGroupScales[container] then nativeGroupScales[container]=container:GetScale() end
-    local pos=self:GetGroupRows(5,g)[1]
-    local factor=g.scale*UIParent:GetEffectiveScale()/container:GetEffectiveScale()
-    local point,relative,relativePoint,x,y=container:GetPoint()
-    local desiredX,desiredY=pos.x*factor,(pos.y-pos.h)*factor
-    if container:GetNumPoints()~=1 or point~="BOTTOMLEFT" or relative~=UIParent or relativePoint~="BOTTOMLEFT" or not near(x,desiredX) or not near(y,desiredY) then
-        container:ClearAllPoints()
-        container:SetPoint("BOTTOMLEFT",UIParent,"BOTTOMLEFT",desiredX,desiredY)
-    end
-    local changed,hasRaidFrames=false,false
-    for i=1,8 do
-        local frame=_G["CompactRaidGroup"..i]
-        if frame and frame.title then
-            if frame:IsShown() then hasRaidFrames=true end
-            rememberGroup(frame)
-            if not nativeGroupScales[frame] then nativeGroupScales[frame]=frame:GetScale() end
-            if not near(frame.title:GetAlpha(),0) then frame.title:SetAlpha(0) end
-            if not near(frame.title:GetHeight(),0) then
-                frame.title:SetHeight(0)
-                if CompactRaidGroup_UpdateLayout then CompactRaidGroup_UpdateLayout(frame) end
-                changed=true
-            end
-        end
-    end
-    if FlowContainer_SetStartingOffset and FlowContainer_SetVerticalSpacing then
-        changed=self:ConfigureRaidFlowSpacing(container,pos.gap) or changed
-    end
-    if changed then
-        if FlowContainer_DoLayout then FlowContainer_DoLayout(container) end
-        if hasRaidFrames and container.RefreshSize then container:RefreshSize() end
+    -- The existing party seat is independent of the native raid container.
+    if CompactPartyFrame and CompactPartyFrame:IsShown() then
+        seat(CompactPartyFrame,self:GetGroupRows(5)[1],self:GetGeometry(),false)
     end
     self.raidSplitDirty=nil
+    return true
 end
 
 function SD:QueueRaidSplit()
@@ -371,19 +296,11 @@ function SD:InstallRaidSplitHook()
         self.partyParentLayoutHooked=true
         hooksecurefunc(PartyFrame,"Layout",function() SD:QueueRaidSplit() end)
     end
-    if hooksecurefunc and not self.groupLayoutHooked and CompactRaidGroup_UpdateLayout then
-        self.groupLayoutHooked=true
-        hooksecurefunc("CompactRaidGroup_UpdateLayout",function() SD:QueueRaidSplit() end)
-    end
     if hooksecurefunc and CompactPartyFrame and CompactPartyFrame.UpdateLayout and not self.partyLayoutHooked then
         self.partyLayoutHooked=true
         hooksecurefunc(CompactPartyFrame,"UpdateLayout",function() SD:QueueRaidSplit() end)
     end
-    local container=CompactRaidFrameContainer
-    if container and container.LayoutFrames and not self.raidSplitHooked and hooksecurefunc then
-        self.raidSplitHooked=true
-        hooksecurefunc(container,"LayoutFrames",function() SD:QueueRaidSplit() end)
-    end
+
 end
 SD:On("PLAYER_LOGIN",function() SD:InstallRaidSplitHook() SD:QueueRaidSplit() end)
 SD:On("ADDON_LOADED",function() if SD.db then SD:InstallRaidSplitHook() SD:QueueRaidSplit() end end)

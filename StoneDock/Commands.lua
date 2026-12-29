@@ -59,6 +59,7 @@ function SD:BuildReport()
         "Combat: " .. tostring(InCombatLockdown()),
         "Loading transition: "..tostring(self.worldTransitioning==true).."; generation="..tostring(self.worldEpoch or 0).."; settled refreshes="..tostring(self.worldResumeCount or 0),
         "Current-session error: " .. tostring(self.lastError or "none"),
+        "Current-session blocked-action events: "..tostring(self.sessionBlockedActions or 0).."; attributed to StoneDock: "..tostring(self.sessionOwnBlockedActions or 0),
         "Saved error history (may predate this session/build): " .. tostring(StoneDockCharDB.lastError or "none"),
         "Loading/crash troubleshooting: preserve Logs/gx.log and Logs/General.log in the client folder before relaunching. SavedVariables may not save after a force-quit.",
         "", "Item bar:",

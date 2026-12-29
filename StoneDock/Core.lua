@@ -1,5 +1,5 @@
 local addonName, SD = ...
-SD.name, SD.version = addonName, "0.14.30"
+SD.name, SD.version = addonName, "0.14.31"
 SD.defaults = {
     enabled = true,
     density = 1,
@@ -160,6 +160,8 @@ function SD:RecordBlockedAction(event, addon, action)
     local records=StoneDockCharDB.blockedActions or {}
     StoneDockCharDB.blockedActions=records
     local name,operation=text(addon),text(action)
+    self.sessionBlockedActions=(self.sessionBlockedActions or 0)+1
+    if name==self.name then self.sessionOwnBlockedActions=(self.sessionOwnBlockedActions or 0)+1 end
     local combat=InCombatLockdown()
     local context=self.actionContext or "Native UI / asynchronous callback"
     -- The event dispatcher is a recorder, not the original action's context.
